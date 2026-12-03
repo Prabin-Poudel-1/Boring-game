@@ -1,0 +1,114 @@
+import {
+  ACESFilmicToneMapping,
+  Color,
+  DirectionalLight,
+  FogExp2,
+  HemisphereLight,
+  InstancedMesh,
+  Line,
+  Mesh,
+  PCFSoftShadowMap,
+  Scene,
+  Texture,
+  Vector3,
+  type PerspectiveCamera,
+} from 'three'
+import { WebGPURenderer } from 'three/webgpu'
+import { createSky } from './sky'
+
+export class Viewport {
+  readonly scene = new Scene()
+  readonly renderer: WebGPURenderer
+  readonly light = new DirectionalLight(0xffe3b0, 2.15)
+  private readonly sky = createSky()
+  private observer?: ResizeObserver
+  private ratio = -1
+  constructor(readonly canvas: HTMLCanvasElement) {
+    this.renderer = new WebGPURenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    })
+  }
+  async init(camera: PerspectiveCamera) {
+    await this.renderer.init()
+    this.renderer.toneMapping = ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.03
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = PCFSoftShadowMap
+    this.scene.background = new Color(0xbac8c9)
+    this.scene.fog = new FogExp2(0xc6d1cf, 0.00125)
+    this.scene.add(
+      this.sky,
+      new HemisphereLight(0xdceaf7, 0xb5a586, 1.65),
+      this.light,
+      this.light.target,
+    )
+    this.light.castShadow = true
+    this.light.shadow.mapSize.set(2048, 2048)
+    Object.assign(this.light.shadow.camera, {
+      left: -55,
+      right: 55,
+      top: 55,
+      bottom: -55,
+      near: 1,
+      far: 270,
+    })
+    this.light.shadow.camera.updateProjectionMatrix()
+    this.light.shadow.normalBias = 0.05
+    this.light.shadow.bias = -0.0003
+    const resize = () => {
+      const w = Math.max(1, this.canvas.clientWidth),
+        h = Math.max(1, this.canvas.clientHeight)
+      this.renderer.setSize(w, h, false)
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+      this.renderer.render(this.scene, camera)
+    }
+    this.observer = new ResizeObserver(resize)
+    this.observer.observe(this.canvas)
+    resize()
+    return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2'
+  }
+  resolution(ratio: number) {
+    if (ratio !== this.ratio) {
+      this.ratio = ratio
+      this.renderer.setPixelRatio(ratio)
+    }
+  }
+  draw(camera: PerspectiveCamera, target: Vector3) {
+    this.sky.position.copy(camera.position)
+    this.light.target.position.set(
+      Math.round(target.x / 2) * 2,
+      target.y,
+      Math.round(target.z / 2) * 2,
+    )
+    this.light.position.copy(this.light.target.position)
+    this.light.position.x -= 80
+    this.light.position.y += 115
+    this.light.position.z += 60
+    this.renderer.render(this.scene, camera)
+  }
+  dispose() {
+    this.observer?.disconnect()
+    const geometries = new Set<Mesh['geometry']>(),
+      materials = new Set<import('three').Material>(),
+      textures = new Set<Texture>()
+    this.scene.traverse((o) => {
+      if (o instanceof Mesh || o instanceof Line) {
+        geometries.add(o.geometry)
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m)
+        if (o instanceof InstancedMesh) o.dispose()
+      }
+    })
+    for (const m of materials)
+      for (const v of Object.values(m)) if (v instanceof Texture) textures.add(v)
+    for (const t of textures) t.dispose()
+    for (const m of materials) m.dispose()
+    for (const g of geometries) g.dispose()
+    this.light.shadow.dispose()
+    this.scene.clear()
+    this.renderer.dispose()
+  }
+}
