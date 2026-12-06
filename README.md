@@ -24,6 +24,7 @@ Open the localhost URL printed by Vite in a hardware-accelerated browser. Three.
 | Drag on the scene | Orbit the vehicle | Look around |
 | Scroll | Change follow distance | Change field of view |
 | C | Switch camera | Switch camera |
+| R | Return to road start | Return to road start |
 | M | Open or close the regional map | Open or close the regional map |
 | H | Hide or show developer diagnostics | Same |
 | Escape | Pause or resume | Same |

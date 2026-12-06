@@ -12,6 +12,7 @@ const bindings = [
   ['DRAG', 'Rotate camera'],
   ['SCROLL', 'Zoom'],
   ['C', 'Switch camera'],
+  ['R', 'Return to road start'],
   ['H', 'Toggle diagnostics'],
   ['M', 'Open the world map'],
   ['ESC', 'Pause or resume'],

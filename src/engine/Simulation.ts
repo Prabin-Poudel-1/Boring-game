@@ -35,7 +35,7 @@ export class Simulation {
   private benchmarkStartDistance = 0
   constructor(canvas: HTMLCanvasElement) {
     this.viewport = new Viewport(canvas)
-    this.controls = new Controls(canvas)
+    this.controls = new Controls(canvas, () => this.returnToRoad())
     this.loop = new GameLoop(
       () => this.step(),
       (dt, alpha, wall) => this.frame(dt, alpha, wall),

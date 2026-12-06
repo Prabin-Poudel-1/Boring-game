@@ -20,7 +20,7 @@ export class Controls {
   zoom = 0
   private readonly lifetime = new AbortController()
   private pointer: number | null = null
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private readonly onReturnToRoad: () => void) {
     const signal = this.lifetime.signal
     window.addEventListener(
       'keydown',
@@ -33,6 +33,11 @@ export class Controls {
           return
         }
         if (panel || (event.code === 'Space' && event.target instanceof HTMLButtonElement)) return
+        if (event.code === 'KeyR' && !event.repeat) {
+          event.preventDefault()
+          this.onReturnToRoad()
+          return
+        }
         if (motionKeys.has(event.code)) {
           event.preventDefault()
           this.pressed.add(event.code)
