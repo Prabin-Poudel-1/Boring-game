@@ -110,6 +110,20 @@ try {
   assert.deepEqual(Array.from(left.positions), Array.from(deterministic.positions))
   assert.equal(left.vegetationCount, deterministic.vegetationCount)
   assert.ok(left.generationMs >= 0 && left.byteLength > 0)
+  const vertexCount = left.positions.length / 3,
+    transferredBytes = [
+      left.positions,
+      left.normals,
+      left.colors,
+      left.uvs,
+      left.indices,
+      ...Object.values(left.vegetation),
+    ].reduce((sum, array) => sum + array.byteLength, 0)
+  assert.equal(left.normals.length, left.positions.length)
+  assert.equal(left.colors.length, vertexCount * 3)
+  assert.equal(left.uvs.length, vertexCount * 2)
+  assert.ok(left.indices.every((index) => index < vertexCount))
+  assert.equal(left.byteLength, transferredBytes)
   for (const tile of [left, right])
     for (let i = 0; i < tile.indices.length; i += 3) {
       const [a, b, c] = [tile.indices[i] * 3, tile.indices[i + 1] * 3, tile.indices[i + 2] * 3]
