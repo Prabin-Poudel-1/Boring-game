@@ -107,6 +107,17 @@ try {
   assert.equal(west.size, 65)
   for (const [z, y] of east) assert.equal(y, west.get(z), 'tile seam at z=' + z)
   const deterministic = terrain.generateTile(8, 8, 1)
+  const nearLod = terrain.generateTile(8, 8, 0),
+    farLod = terrain.generateTile(8, 8, 2)
+  assert.ok(
+    nearLod.indices.length > left.indices.length && left.indices.length > farLod.indices.length,
+    'terrain triangle count must fall with distance LOD',
+  )
+  for (const tile of [nearLod, left, farLod]) {
+    const instances = Object.values(tile.vegetation)
+    assert.ok(instances.every((array) => array.length % 6 === 0), 'instance data uses six values per object')
+    assert.equal(tile.vegetationCount, instances.reduce((sum, array) => sum + array.length / 6, 0))
+  }
   assert.deepEqual(Array.from(left.positions), Array.from(deterministic.positions))
   assert.equal(left.vegetationCount, deterministic.vegetationCount)
   assert.ok(left.generationMs >= 0 && left.byteLength > 0)
