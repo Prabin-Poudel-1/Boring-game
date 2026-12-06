@@ -45,6 +45,11 @@ try {
     assert.ok(landmark.x >= region.WORLD_BOUNDS.minX && landmark.x <= region.WORLD_BOUNDS.maxX)
     assert.ok(landmark.z >= region.WORLD_BOUNDS.minZ && landmark.z <= region.WORLD_BOUNDS.maxZ)
   }
+  assert.equal(region.spawns.length, region.roads.length * 3)
+  for (const spawn of region.spawns) {
+    assert.ok(Number.isFinite(spawn.heading))
+    assert.ok(region.nearestRoad(spawn.x, spawn.z, 2), spawn.id + ' must start on a road')
+  }
   for (let i = 0; i < region.roads.length; i++)
     for (let j = i + 1; j < region.roads.length; j++) {
       const a = region.roads[i],
