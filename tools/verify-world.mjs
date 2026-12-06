@@ -32,6 +32,13 @@ try {
   for (const town of region.settlements) assert.ok(region.nearestRoad(town.x, town.z, 200))
   assert.equal(new Set(region.settlements.map((town) => town.kind)).size, 3)
   assert.equal(new Set(region.settlements.map((town) => town.name)).size, region.settlements.length)
+  const settlementIds = new Set(region.settlements.map((town) => town.id))
+  assert.equal(new Set(region.buildings.map((building) => building.id)).size, region.buildings.length)
+  for (const building of region.buildings) {
+    assert.ok(settlementIds.has(building.settlementId), building.id + ' references a settlement')
+    assert.ok([building.x, building.y, building.z, building.yaw].every(Number.isFinite))
+    assert.ok(building.width > 0 && building.depth > 0 && building.height > 0)
+  }
   for (let i = 0; i < region.roads.length; i++)
     for (let j = i + 1; j < region.roads.length; j++) {
       const a = region.roads[i],
