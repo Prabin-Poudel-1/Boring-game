@@ -50,6 +50,16 @@ try {
     assert.ok(Number.isFinite(spawn.heading))
     assert.ok(region.nearestRoad(spawn.x, spawn.z, 2), spawn.id + ' must start on a road')
   }
+  assert.equal(region.bridges.length, 1)
+  const bridge = region.bridges[0],
+    bridgeRoad = region.roads.find((road) => road.id === bridge.roadId)
+  assert.ok(bridgeRoad && bridge.startS >= 0 && bridge.endS <= bridgeRoad.length)
+  assert.ok(bridge.startS < bridge.endS && bridge.width >= bridgeRoad.width)
+  for (const [endpoint, chainage] of [[bridge.a, bridge.startS], [bridge.b, bridge.endS]]) {
+    const sample = region.sampleRoad(bridgeRoad, chainage)
+    assert.ok(Math.hypot(endpoint.x - sample.x, endpoint.z - sample.z) < 0.001)
+    assert.ok(Math.abs(endpoint.y - sample.y) < 0.001)
+  }
   for (let i = 0; i < region.roads.length; i++)
     for (let j = i + 1; j < region.roads.length; j++) {
       const a = region.roads[i],
