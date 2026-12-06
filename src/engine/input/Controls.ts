@@ -39,6 +39,7 @@ export class Controls {
         }
         if (event.repeat) return
         if (event.code === 'KeyC') switchCamera()
+        if (event.code === 'KeyM') togglePanel('map')
         if (event.code === 'KeyH') useGame.setState((s) => ({ diagnostics: !s.diagnostics }))
       },
       { signal },

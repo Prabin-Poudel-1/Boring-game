@@ -9,6 +9,7 @@ import {
   Mesh,
   PCFSoftShadowMap,
   Scene,
+  Sprite,
   Texture,
   Vector3,
   type PerspectiveCamera,
@@ -29,6 +30,7 @@ export class Viewport {
       antialias: true,
       alpha: false,
       powerPreference: 'high-performance',
+      forceWebGL: new URLSearchParams(window.location.search).get('backend') === 'webgl',
     })
   }
   async init(camera: PerspectiveCamera) {
@@ -98,9 +100,10 @@ export class Viewport {
     this.scene.traverse((o) => {
       if (o instanceof Mesh || o instanceof Line) {
         geometries.add(o.geometry)
-        for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m)
         if (o instanceof InstancedMesh) o.dispose()
       }
+      if ('material' in o && (o instanceof Mesh || o instanceof Line || o instanceof Sprite))
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m)
     })
     for (const m of materials)
       for (const v of Object.values(m)) if (v instanceof Texture) textures.add(v)

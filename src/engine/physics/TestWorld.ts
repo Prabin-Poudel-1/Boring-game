@@ -1,7 +1,20 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
 import { FIXED_STEP } from '../../config/simulation'
-import { heightAt, roadCenter, START_Z, WORLD_BOUNDS } from '../../world/landscape'
+import {
+  START_SPAWN,
+  WORLD_BOUNDS,
+  DEFAULT_SEED,
+  heightAt,
+  nearestRoad,
+  bridges,
+  sampleRoad,
+  roads,
+  spawns,
+  type Spawn,
+} from '../../world/region'
+import { createWorldFeatures, type WorldCollider } from '../../world/features'
+import { TileManager, type StreamStats } from '../../world/tiles/TileManager'
 
 export interface DriveInput {
   forward: number
@@ -24,62 +37,93 @@ export class TestWorld {
   readonly body: RAPIER.RigidBody
   readonly previous = new Vector3()
   readonly position = new Vector3()
+  readonly stream: TileManager
+  readonly start: Spawn = START_SPAWN
+  readonly colliderStats: WorldCollider[]
   heading = 0
   previousHeading = 0
+  pitch = 0
+  previousPitch = 0
   speed = 0
   distance = 0
-  static async create() {
+  private freeCamera = false
+  private features: ReturnType<typeof createWorldFeatures>
+  static async create(scene: import('three').Scene, spawn = START_SPAWN) {
     await (wasm ??= RAPIER.init())
-    return new TestWorld()
+    return new TestWorld(scene, spawn)
   }
-  private constructor() {
+  private constructor(scene: import('three').Scene, spawn: Spawn) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
     this.world.timestep = FIXED_STEP
-    const { minX, maxX, minZ, maxZ } = WORLD_BOUNDS
-    const width = maxX - minX,
-      depth = maxZ - minZ
-    const nx = Math.ceil(width / 2),
-      nz = Math.ceil(depth / 2)
-    const heights = new Float32Array((nx + 1) * (nz + 1))
-    for (let ix = 0; ix <= nx; ix++)
-      for (let iz = 0; iz <= nz; iz++) {
-        heights[ix * (nz + 1) + iz] = heightAt(minX + (width * ix) / nx, minZ + (depth * iz) / nz)
-      }
-    const ground = RAPIER.ColliderDesc.heightfield(nz, nx, heights, { x: width, y: 1, z: depth })
-    this.world.createCollider(
-      ground.setTranslation((minX + maxX) / 2, 0, (minZ + maxZ) / 2).setFriction(0.08),
-    )
-    for (const x of [minX, maxX])
+    const bounds = WORLD_BOUNDS,
+      width = bounds.maxX - bounds.minX,
+      depth = bounds.maxZ - bounds.minZ
+    for (const x of [bounds.minX, bounds.maxX])
       this.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(0.5, 300, depth / 2).setTranslation(x, 0, (minZ + maxZ) / 2),
+        RAPIER.ColliderDesc.cuboid(0.6, 600, depth / 2).setTranslation(
+          x,
+          0,
+          (bounds.minZ + bounds.maxZ) / 2,
+        ),
       )
-    for (const z of [minZ, maxZ])
+    for (const z of [bounds.minZ, bounds.maxZ])
       this.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(width / 2, 300, 0.5).setTranslation((minX + maxX) / 2, 0, z),
+        RAPIER.ColliderDesc.cuboid(width / 2, 600, 0.6).setTranslation(
+          (bounds.minX + bounds.maxX) / 2,
+          0,
+          z,
+        ),
       )
+    this.features = createWorldFeatures(scene)
+    this.colliderStats = this.features.colliders
+    for (const collider of this.colliderStats) {
+      const halfYaw = collider.yaw / 2,
+        halfPitch = (collider.pitch ?? 0) / 2,
+        rotation = {
+          x: Math.cos(halfYaw) * Math.sin(halfPitch),
+          y: Math.sin(halfYaw) * Math.cos(halfPitch),
+          z: -Math.sin(halfYaw) * Math.sin(halfPitch),
+          w: Math.cos(halfYaw) * Math.cos(halfPitch),
+        }
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(collider.hx, collider.hy, collider.hz)
+          .setTranslation(collider.x, collider.y, collider.z)
+          .setRotation(rotation)
+          .setFriction(collider.kind === 'bridge' ? 0.12 : 0.75),
+      )
+    }
+    this.position.set(spawn.x, spawn.y + CLEARANCE + 0.12, spawn.z)
+    this.previous.copy(this.position)
+    this.heading = spawn.heading
+    this.previousHeading = this.heading
     this.body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().lockRotations().setCcdEnabled(true),
     )
     this.world.createCollider(
       RAPIER.ColliderDesc.roundCuboid(0.79, 0.33, 1.44, 0.13)
         .setMass(1200)
-        .setFriction(0.1)
+        .setFriction(0.12)
         .setRestitution(0),
       this.body,
     )
-    this.restore(this.spawn())
+    this.stream = new TileManager(scene, this.world, this.position)
+    this.stream.update(this.position.x, this.position.z)
+    this.restore(this.snapshot())
   }
-  spawn(): Pose {
-    const z = START_Z,
-      x = roadCenter(z)
-    return {
-      x,
-      z,
-      y: heightAt(x, z) + CLEARANCE + 0.12,
-      heading: Math.atan2(roadCenter(z - 1) - x, 1),
-      distance: 0,
+  async waitForSpawnTile() {
+    await this.waitForTileAt(this.position.x, this.position.z)
+  }
+  async waitForTileAt(x: number, z: number) {
+    this.stream.update(x, z)
+    while (!this.stream.hasTileAt(x, z)) {
+      if (this.disposed) throw new Error('World initialization cancelled')
+      await new Promise((resolve) => setTimeout(resolve, 16))
     }
   }
+  get disposed() {
+    return this.isDisposed
+  }
+  private isDisposed = false
   snapshot(): Pose {
     const { x, y, z } = this.position
     return { x, y, z, heading: this.heading, distance: this.distance }
@@ -88,20 +132,46 @@ export class TestWorld {
     this.body.setTranslation(p, true)
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     this.heading = this.previousHeading = p.heading
+    this.pitch = this.previousPitch = this.surfacePitch(p.x, p.z, p.heading)
     this.body.setRotation(
-      { x: 0, y: -Math.sin(p.heading / 2), z: 0, w: Math.cos(p.heading / 2) },
+      this.rotation(p.heading, this.pitch),
       true,
     )
     this.previous.set(p.x, p.y, p.z)
     this.position.copy(this.previous)
     this.speed = 0
     this.distance = p.distance
+    this.stream?.update(p.x, p.z)
+  }
+  resetToSpawn(spawn: Spawn = this.start) {
+    this.freeCamera = false
+    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true)
+    this.restore({
+      x: spawn.x,
+      y: spawn.y + CLEARANCE + 0.12,
+      z: spawn.z,
+      heading: spawn.heading,
+      distance: 0,
+    })
+  }
+  setFreeCamera(enabled: boolean) {
+    if (enabled === this.freeCamera) return
+    this.freeCamera = enabled
+    if (enabled) {
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      this.body.setBodyType(RAPIER.RigidBodyType.Fixed, true)
+    } else this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true)
   }
   step(input: DriveInput = IDLE) {
+    if (this.freeCamera) {
+      this.features.update(FIXED_STEP)
+      return
+    }
     this.previous.copy(this.position)
     this.previousHeading = this.heading
-    const v = this.body.linvel()
-    const longitudinal = v.x * Math.sin(this.heading) - v.z * Math.cos(this.heading)
+    this.previousPitch = this.pitch
+    const v = this.body.linvel(),
+      longitudinal = v.x * Math.sin(this.heading) - v.z * Math.cos(this.heading)
     const target = input.brake ? 0 : input.forward * (input.forward < 0 ? 5 : input.boost ? 24 : 15)
     const rate = input.brake ? 20 : input.forward ? 7 : 2.8
     const speed =
@@ -109,10 +179,8 @@ export class TestWorld {
       Math.max(-rate * FIXED_STEP, Math.min(rate * FIXED_STEP, target - longitudinal))
     this.heading +=
       input.steer * Math.sign(speed) * Math.min(1.16, Math.abs(speed) * 0.17) * FIXED_STEP
-    this.body.setRotation(
-      { x: 0, y: -Math.sin(this.heading / 2), z: 0, w: Math.cos(this.heading / 2) },
-      true,
-    )
+    this.pitch = this.surfacePitch(this.position.x, this.position.z, this.heading)
+    this.body.setRotation(this.rotation(this.heading, this.pitch), true)
     this.body.setLinvel(
       { x: Math.sin(this.heading) * speed, y: v.y, z: -Math.cos(this.heading) * speed },
       true,
@@ -120,9 +188,43 @@ export class TestWorld {
     this.world.step()
     const p = this.body.translation()
     this.position.set(p.x, p.y, p.z)
+    this.pitch = this.surfacePitch(p.x, p.z, this.heading)
     this.distance += Math.hypot(p.x - this.previous.x, p.z - this.previous.z)
     const actual = this.body.linvel()
     this.speed = actual.x * Math.sin(this.heading) - actual.z * Math.cos(this.heading)
+    this.stream.update(this.position.x, this.position.z)
+    this.features.update(FIXED_STEP)
+  }
+  private rotation(heading: number, pitch: number) {
+    const halfYaw = -heading / 2,
+      halfPitch = pitch / 2
+    return {
+      x: Math.cos(halfYaw) * Math.sin(halfPitch),
+      y: Math.sin(halfYaw) * Math.cos(halfPitch),
+      z: -Math.sin(halfYaw) * Math.sin(halfPitch),
+      w: Math.cos(halfYaw) * Math.cos(halfPitch),
+    }
+  }
+  private surfacePitch(x: number, z: number, heading: number) {
+    const dx = Math.sin(heading),
+      dz = -Math.cos(heading),
+      near = nearestRoad(x, z, 30)
+    if (near && bridges.some((bridge) => bridge.roadId === near.road.id && near.s >= bridge.startS - 10 && near.s <= bridge.endS + 10)) {
+      const a = sampleRoad(near.road, Math.max(0, near.s - 1.4)),
+        b = sampleRoad(near.road, Math.min(near.road.length, near.s + 1.4)),
+        roadX = b.x - a.x,
+        roadZ = b.z - a.z,
+        alignment = (roadX * dx + roadZ * dz) / (Math.hypot(roadX, roadZ) || 1)
+      if (Math.abs(alignment) > 0.7)
+        return Math.atan2((b.y - a.y) * Math.sign(alignment), Math.hypot(roadX, roadZ))
+    }
+    const a = heightAt(x - dx * 1.4, z - dz * 1.4),
+      b = heightAt(x + dx * 1.4, z + dz * 1.4)
+    return Math.atan2(b - a, 2.8)
+  }
+  updateExploration(x: number, z: number, dt: number) {
+    this.stream.update(x, z)
+    this.features.update(dt)
   }
   cameraDistance(start: Vector3, direction: Vector3, distance: number) {
     const hit = this.world.castRay(
@@ -136,8 +238,19 @@ export class TestWorld {
     )
     return hit ? Math.max(0.25, hit.timeOfImpact - 0.32) : distance
   }
+  stats(drawCalls: number): StreamStats {
+    const stats = this.stream.stats(drawCalls)
+    return { ...stats, colliders: stats.colliders + this.colliderStats.length + 5 }
+  }
   dispose() {
+    if (this.isDisposed) return
+    this.isDisposed = true
+    this.stream.dispose()
+    this.features.dispose()
     this.world.free()
   }
 }
 export const BODY_CLEARANCE = CLEARANCE
+export const REGION_SEED = DEFAULT_SEED
+export const REGION_ROADS = roads
+export { heightAt }

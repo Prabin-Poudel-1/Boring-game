@@ -5,7 +5,6 @@ import { Controls } from './input/Controls'
 import { CameraRig } from './camera/CameraRig'
 import { FrameMonitor } from './performance/FrameMonitor'
 import { GameLoop } from './GameLoop'
-import { createLandscape } from '../world/landscape'
 import { loadTestRover } from '../gameplay/vehicles/testRover'
 import { DATUM_METRES } from '../config/simulation'
 import { telemetry, useGame } from '../state/game'
@@ -26,6 +25,14 @@ export class Simulation {
   private closed = false
   private unsubscribe?: () => void
   private soundRequest = 0
+  private readonly benchmark = new URLSearchParams(window.location.search).get('benchmark') === '1'
+  private benchmarkElapsed = 0
+  private benchmarkFrames: number[] = []
+  private benchmarkTiles = new Set<string>()
+  private benchmarkMaxTiles = 0
+  private benchmarkMaxCalls = 0
+  private benchmarkMaxMemory = 0
+  private benchmarkStartDistance = 0
   constructor(canvas: HTMLCanvasElement) {
     this.viewport = new Viewport(canvas)
     this.controls = new Controls(canvas)
@@ -39,9 +46,10 @@ export class Simulation {
     try {
       const backend = await this.viewport.init(this.rig.camera)
       if (this.closed) return
-      this.physics = await TestWorld.create()
+      this.physics = await TestWorld.create(this.viewport.scene)
       if (this.closed) return
-      createLandscape(this.viewport.scene)
+      await this.physics.waitForSpawnTile()
+      if (this.closed) return
       this.rover = await loadTestRover()
       this.viewport.scene.add(this.rover)
       if (this.closed) return
@@ -69,7 +77,15 @@ export class Simulation {
     }
   }
   private step() {
-    this.physics?.step(useGame.getState().camera === 'Follow' ? this.controls : undefined)
+    const free = useGame.getState().camera === 'Free'
+    this.physics?.setFreeCamera(free)
+    this.physics?.step(
+      free
+        ? undefined
+        : this.benchmark && this.benchmarkElapsed < 60
+          ? { forward: 1, steer: 0, boost: true, brake: false }
+          : this.controls,
+    )
   }
   private render(dt: number, alpha: number, snap: boolean) {
     const p = this.physics!,
@@ -78,12 +94,18 @@ export class Simulation {
     const angle = p.previousHeading + (p.heading - p.previousHeading) * alpha
     this.rover!.position.copy(this.position)
     this.rover!.position.y -= BODY_CLEARANCE
-    this.rover!.rotation.y = -angle
+    const pitch = p.previousPitch + (p.pitch - p.previousPitch) * alpha
+    this.rover!.rotation.set(pitch, -angle, 0, 'YXZ')
     this.rig.update(dt, s.camera, this.position, angle, this.controls, p, snap)
     this.viewport.resolution(this.monitor.pixelRatio(s.quality))
     this.viewport.draw(
       this.rig.camera,
       s.camera === 'Follow' ? this.position : this.rig.camera.position,
+    )
+    p.updateExploration(
+      s.camera === 'Free' ? this.rig.camera.position.x : p.position.x,
+      s.camera === 'Free' ? this.rig.camera.position.z : p.position.z,
+      dt,
     )
   }
   private sample() {
@@ -100,14 +122,47 @@ export class Simulation {
       heading: p.heading,
       viewHeading: this.rig.viewHeading,
       distance: p.distance,
+      stream: p.stats(this.viewport.renderer.info.render.drawCalls),
+      drawCalls: this.viewport.renderer.info.render.drawCalls,
+      triangles: this.viewport.renderer.info.render.triangles,
     })
   }
   private frame(dt: number, alpha: number, wall: number) {
     this.render(dt, alpha, false)
+    if (this.benchmark && this.benchmarkElapsed < 60) {
+      const physics = this.physics!
+      if (this.benchmarkFrames.length === 0) this.benchmarkStartDistance = physics.distance
+      this.benchmarkElapsed += wall
+      this.benchmarkFrames.push(wall * 1000)
+      this.benchmarkTiles.add(
+        `${Math.floor((physics.position.x + 2048) / 256)},${Math.floor((physics.position.z + 2048) / 256)}`,
+      )
+      const stats = physics.stats(this.viewport.renderer.info.render.drawCalls)
+      this.benchmarkMaxTiles = Math.max(this.benchmarkMaxTiles, stats.activeTiles)
+      this.benchmarkMaxCalls = Math.max(this.benchmarkMaxCalls, stats.drawCalls)
+      this.benchmarkMaxMemory = Math.max(this.benchmarkMaxMemory, stats.memoryMB)
+      if (this.benchmarkElapsed >= 60) this.finishBenchmark(physics.distance - this.benchmarkStartDistance)
+    }
     if (this.monitor.sample(wall)) {
       this.sample()
       this.sound.update(this.physics!.speed, useGame.getState().audio)
     }
+  }
+  private finishBenchmark(distance: number) {
+    const frames = [...this.benchmarkFrames].sort((a, b) => a - b),
+      p95 = frames[Math.ceil(frames.length * 0.95) - 1] ?? 0,
+      worst = frames.at(-1) ?? 0,
+      averageFps = this.benchmarkFrames.length / this.benchmarkElapsed,
+      stutters = this.benchmarkFrames.filter((value) => value > 50).length,
+      output = document.getElementById('benchmark-results')
+    if (!output) return
+    output.textContent = [
+      '60-second route benchmark complete',
+      `Average ${averageFps.toFixed(1)} FPS · P95 ${p95.toFixed(1)} ms · worst ${worst.toFixed(1)} ms`,
+      `Tiles crossed ${this.benchmarkTiles.size} · max active ${this.benchmarkMaxTiles} · peak draw calls ${this.benchmarkMaxCalls}`,
+      `Estimated streamed resources ${this.benchmarkMaxMemory.toFixed(1)} MB · >50 ms frames ${stutters} · distance ${(distance / 1000).toFixed(2)} km`,
+    ].join('\n')
+    output.hidden = false
   }
   private refresh(snap: boolean) {
     this.render(1 / 60, 1, snap)
@@ -152,7 +207,7 @@ export class Simulation {
   }
   returnToRoad() {
     if (!this.physics) return
-    this.physics.restore(this.physics.spawn())
+    this.physics.resetToSpawn()
     useGame.setState({ camera: 'Follow', panel: null })
     this.refresh(true)
   }

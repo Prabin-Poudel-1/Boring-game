@@ -1,47 +1,56 @@
-# Engine architecture
+# Project Himalaya architecture
 
-## Ownership
+## Current phase
 
-The React entry point mounts one canvas and owns one Simulation lifetime. Simulation composes the world, renderer, physics, camera, input and audio. Presentation consumes snapshots and discrete state. Only the engine writes physical state.
+Phase 2 supplies a deterministic, finite 4 × 4 km region inspired by Nepal's Kali Gandaki valley and Annapurna foothills. One world unit is one metre; X/Z span −2,048 to +2,048 m. The world is fictional and locally generated. It does not read external map data.
+
+## Module ownership
 
 | Module | Responsibility |
 | --- | --- |
-| `engine/renderer` | Initialize a Three.js WebGPURenderer, inspect its active backend after initialization, create the sky, manage light, fog, shadows, viewport size and resource disposal |
-| `engine/GameLoop.ts` | Schedule animation frames and advance the fixed-step accumulator |
-| `engine/physics` | Own Rapier WASM, gravity, terrain and edge colliders, test-body commands, pose snapshots and camera ray queries |
-| `engine/input` | Translate keyboard, pointer and wheel events into movement axes and relative camera commands |
-| `engine/camera` | Interpolate follow and free views, perform terrain clearance and adapt projection |
-| `engine/performance` | Measure elapsed animation-frame intervals and choose rendering density |
-| `world` | Build the finite test landscape from seeded geometry and shared metre-scale terrain functions |
-| `gameplay/vehicles` | Load the original glTF binary visual shell and configure mesh shadows |
-| `systems/audio` and `systems/persistence` | Synthesize gesture-enabled Web Audio and store versioned local checkpoints in IndexedDB |
-| `ui` and `state` | Render the HUD and menus, manage discrete Zustand settings and publish sampled telemetry |
+| `engine/renderer` | Three.js WebGPU initialization with WebGL 2 fallback, sky, lighting, fog, shadows, resize and GPU disposal |
+| `engine/GameLoop.ts` | Animation scheduling, fixed 1/60 s simulation steps and visibility/pause handling |
+| `engine/physics` | Rapier WASM world, dynamic test vehicle, terrain and feature colliders, road-follow controls and pose snapshots |
+| `engine/input` | Keyboard, pointer and wheel events translated into sampled drive and camera commands |
+| `engine/camera` | Interpolated follow and free cameras, camera collision ray checks and terrain clearance |
+| `engine/performance` | Frame timing and adaptive render scale |
+| `world/region` | Seeded height, road graph, settlements, buildings, river and landmark data shared by rendering, map and physics |
+| `world/tiles` | Worker-based terrain/vegetation generation, LOD selection, Rapier terrain mesh ownership and streamed resource disposal |
+| `world/features.ts` | Instanced roadside vegetation, building visuals, road ribbons, bridge, river, terraces and static feature colliders |
+| `systems/persistence` | Validated, versioned local checkpoints in IndexedDB, including Phase 1 save migration |
+| `systems/audio` | Gesture-enabled synthesized engine and environmental sound |
+| `ui` and `state` | HUD, route maps, menus, discrete settings and sampled telemetry outside the per-frame React render path |
 
-## Simulation and rendering
+The React root owns a single Simulation lifetime. Rendering, physics, world generation and UI retain separate ownership. Zustand carries settings and sampled telemetry; it does not carry per-frame poses.
 
-1. Browser input events update a held-key set and accumulate mouse deltas. Opening a menu, changing visibility or losing input focus clears held controls.
-2. Animation frames accumulate elapsed time. Each fixed tick advances the simulation by 1/60 second. A frame can contribute at most six steps, which bounds catch-up work after a stall.
-3. A longitudinal speed target, reverse command, yaw rate and brake command drive a rotation-locked dynamic rounded cuboid. Rapier resolves gravity, ground contact and the boundary walls. The previous and current body poses remain available to rendering.
-4. The render pass interpolates those poses, places the GLB and updates the camera. Follow uses damped position and aim, a Rapier ray excluding the driven body, and terrain clearance. Free flight has terrain clearance and stays inside the bounded tile.
-5. The frame monitor uses **unclamped** elapsed time. It publishes FPS, frame time, speed and navigation readings approximately twice a second. The HUD updates readout nodes and its map canvas imperatively. React and Zustand remain outside the per-frame path.
-6. Hiding the tab or opening a dialog stops the animation loop and attenuates audio. Resuming starts with a fresh clock and accumulator. ResizeObserver updates projection and canvas backing size, including while paused.
+## Region and streaming
 
-## Coordinates and geometry
+The same seed and coordinate functions produce matching terrain heights, road elevations, map shading and collision meshes. Six connected roads span approximately 11.12 km. The region has three named settlements, 68 procedural houses, one bridge over the Seti river and named landmarks. These names and geography are fictionalized rather than surveyed locations.
 
-One world unit is one metre. Y points up, local north points along negative Z and positive driving heading turns toward positive X. A fictional 2,860 m datum offsets the elevation readout. A procedural road profile and seeded terrain elevation function feed the landscape, Rapier heightfield and topographic map. The terrain collision grid has 2 m cells. A thin visual road ribbon sits above the terrain.
+Terrain uses 256 m square tiles on a 16 × 16 grid. The immediate 3 × 3 neighborhood uses 4 m interior spacing (LOD 0); the next two rings use 16 m (LOD 1); the outer ring uses 32 m (LOD 2). Every tile border uses the same 4 m height samples, including LOD corner stitching, so visual and collision terrain share the same height at tile boundaries. There are no terrain skirts.
 
-The traversable patch spans 320 × 400 m. Distant peaks and ridges extend outside it as scenery. Instanced firs, grass, rocks and road furniture reduce repeated draw submissions. Three.js frustum-culls mesh bounds. The renderer uses PBR surfaces, hemispheric fill, a directional shadow map centered near the viewer and ACES filmic tone mapping. The atmospheric sky and snow patterns are generated locally. The original GLB and its authoring script are both in the repository.
+Two module workers build tile arrays. Requests are prioritized by distance, outdated queued work is discarded, and a worker failure falls back to time-sliced main-thread generation. TileManager owns each visual group and Rapier trimesh collider and releases both on unload. LOD transitions may briefly allow up to 16 extra resident/in-flight tiles. The target is 81 resident tiles, with at most 97 during a transition. A 4 km region bounds the stream; this is not an unbounded world streamer.
 
-## Backend and quality
+Instance meshes are used for repeated vegetation and house details. Road and bridge meshes use segment data derived from the same route graph as vehicle pitch. Roads are not a separate drivable vehicle physics implementation: the Phase 2 test vehicle follows a simple kinematic speed/steer target while Rapier handles gravity and contacts. This keeps terrain and bridge collision testable before Phase 3 tire/suspension work.
 
-Three.js tries WebGPU and initializes its WebGL 2 backend when WebGPU is unavailable. The HUD identifies the backend actually selected. High, Balanced and Low set pixel-ratio caps of 1.75, 1.15 and 0.75. Adaptive varies its cap between 0.65 and 1.75 using a three-second adjustment window. All modes respect the device pixel ratio. Resizing leaves simulation positions and time independent of display resolution.
+## Performance accounting
+
+The HUD exposes active and pending tiles, generated tile time, terrain triangles, vegetation instances, draw calls and an estimated stream-resource size. The memory estimate sums transferred CPU array byte lengths and estimated geometry/instance GPU allocations; it does not measure browser or driver allocations and is not a total process-memory reading. Terrain is frustum culled by Three.js. Worker generation keeps normal mesh construction off the main thread, but receiving and creating Rapier colliders and GPU buffers still occur on the main thread.
+
+The 81-tile resident target is a scene budget, not a measured mobile guarantee. Benchmark results must include browser, backend, display size and hardware. Adaptive resolution adjusts pixel ratio from measured frame time; it does not currently lower terrain LOD or vegetation density dynamically.
+
+## Rendering and interaction
+
+The renderer attempts WebGPU and falls back to WebGL 2. `?backend=webgl` forces the fallback for verification. PBR terrain and feature surfaces use a directional sun, a local shadow map, atmospheric haze and restrained tone mapping. High, Balanced and Low modes cap pixel ratio; Adaptive adjusts that cap over time.
+
+Keyboard input updates held commands. The game loop runs fixed physics ticks at 60 Hz with at most six catch-up steps per rendered frame, while rendering interpolates previous/current poses. Escape pauses. Hidden pages stop updates and reset the clock on resume. The topographic map draws from shared road and river data and resizes in world metres. Its full map route line is the procedural road network rather than a player mission route.
 
 ## Persistence and lifetime
 
-One versioned checkpoint is written in an IndexedDB transaction. A load validates bounds, elevation and finite numbers, restores the body at rest, and aligns the interpolation history. Storage failures leave the session playable. Save data is local to the browser and origin, including port.
+One validated checkpoint is written locally in IndexedDB. A Phase 1 checkpoint keeps its local X/Z, heading and trip distance, while its height is recalculated on Phase 2 terrain. Restored positions must be finite and inside the new region. Data remains browser-origin-specific.
 
-Teardown cancels animation frames, aborts input listeners, removes subscriptions and visibility observers, closes the audio context, releases Rapier memory and disposes shared GPU objects once. An initialization in progress finishes acquiring its resources before releasing them on unmount.
+Simulation teardown cancels frames, removes input/listener subscriptions, terminates tile workers, unloads colliders, disposes tile geometry and shared instanced resources, frees Rapier memory and closes audio. Initialization paths release resources if the owning view is removed before setup finishes.
 
-## Extension points
+## Extension points and constraints
 
-Future terrain tiles can provide their own spatial bounds, height samples and scene groups. A future tick-indexed input or network adapter can feed the same movement command boundary without changing rendering. Multiplayer still requires authority, reconciliation and a defined state protocol. Wheel-level dynamics, streaming and network transport belong to later phases.
+Region graph data, tile data, physics ownership and presentation are separate so future chunks can be streamed without rewriting UI. A future multiplayer input adapter can feed a tick-indexed command boundary, but the current client remains authoritative and has no networking, replication or reconciliation. Geographic imports, terrain streaming beyond this bounded region, advanced vehicle dynamics, missions, traffic and dynamic weather remain later phases.

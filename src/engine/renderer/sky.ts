@@ -66,7 +66,7 @@ export function createSky() {
   map.colorSpace = SRGBColorSpace
   map.magFilter = LinearFilter
   const mesh = new Mesh(
-    new SphereGeometry(1500, 48, 24),
+    new SphereGeometry(6000, 48, 24),
     new MeshBasicMaterial({
       map,
       side: BackSide,

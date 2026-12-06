@@ -1,11 +1,11 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import { heightAt, WORLD_BOUNDS } from '../../world/landscape'
+import { heightAt, WORLD_BOUNDS } from '../../world/region'
 import type { CameraMode } from '../../state/game'
 import type { Controls } from '../input/Controls'
 import type { TestWorld } from '../physics/TestWorld'
 
 export class CameraRig {
-  readonly camera = new PerspectiveCamera(56, 1, 0.12, 2200)
+  readonly camera = new PerspectiveCamera(56, 1, 0.12, 3600)
   private mode: CameraMode = 'Follow'
   private yaw = -0.2
   private pitch = 0.28

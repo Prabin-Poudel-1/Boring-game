@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type Panel = 'pause' | 'settings' | 'controls'
+export type Panel = 'pause' | 'settings' | 'controls' | 'map'
 export type CameraMode = 'Follow' | 'Free'
 export type Quality = 'Adaptive' | 'High' | 'Balanced' | 'Low'
 export const useGame = create(() => ({
@@ -33,6 +33,18 @@ export interface Readout {
   heading: number
   viewHeading: number
   distance: number
+  stream: {
+    activeTiles: number
+    pendingTiles: number
+    triangles: number
+    vegetation: number
+    generatedMs: number
+    memoryMB: number
+    colliders: number
+    drawCalls: number
+  }
+  drawCalls: number
+  triangles: number
 }
 type Subscriber = (sample: Readout) => void
 const subscribers = new Set<Subscriber>()

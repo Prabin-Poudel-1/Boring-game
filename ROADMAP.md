@@ -2,16 +2,16 @@
 
 | Phase | Scope | Completion gate |
 | --- | --- | --- |
-| **1 — Core game engine** | Rendering backends, clock, input, camera, physics, HUD and one representative test scene | A browser can initialize, drive, pause, resize and switch camera. Focused checks and measurements are recorded in PHASE_1_REPORT.md. |
-| **2 — Himalayan world** | Generated terrain tiles, varied mountain roads, rivers, vegetation, settlements and environmental collision geometry | A bounded route crosses tile seams with aligned render and collision surfaces. |
-| **3 — Vehicle simulation** | Suspension, tire contact, steering, braking, vehicle models and camera tuning | A reference vehicle passes repeatable grade, cornering and braking scenarios. |
-| **4 — Gameplay** | Transport, delivery and exploration missions, fuel, damage, currency and progression | A player can complete and resume a saved gameplay loop. |
-| **5 — Environmental realism** | Dynamic weather, day and night, water rendering, atmospheric effects and spatial audio | Transitions preserve visibility, sound continuity and the agreed performance budget. |
-| **6 — Open-world expansion** | Real geographical data, world streaming, NPCs, road traffic and additional vehicles | Long journeys retain consistent scale, bounded memory and stable interaction. |
-| **7 — Disaster simulation** | Floods, landslides, blocked roads, emergency events and rescue missions | Events affect traversal and can be completed or recovered from in saved sessions. |
+| **1 — Core game engine** | Rendering backends, game loop, controls, camera, Rapier foundation, performance HUD and a representative scene | Startup, movement, pause/resume, resize, backend selection and physics checks pass. See [PHASE_1_REPORT.md](PHASE_1_REPORT.md). |
+| **2 — Himalayan world** | Seeded Himalayan-inspired region, terrain tile streaming, mountain roads, river, vegetation, settlements and static collision geometry | Deterministic region checks, seam contact, road/bridge driving, tile unload/budget and focused production-browser checks pass. See [PHASE_2_REPORT.md](PHASE_2_REPORT.md). |
+| **3 — Vehicle simulation** | Tire contact, suspension, traction, steering/braking refinement, vehicle models and camera modes | A reference vehicle passes repeatable grade, cornering, braking and rough-surface scenarios. |
+| **4 — Gameplay** | Transportation, delivery and exploration missions, fuel, vehicle damage, currency and progression | A player can complete and resume a saved gameplay loop. |
+| **5 — Environmental realism** | Dynamic weather, day/night cycles, water rendering, atmospheric effects and spatial audio | Transitions preserve visibility, audio continuity and agreed performance targets. |
+| **6 — Open-world expansion** | Real geographical data, larger-scale streaming, NPCs, traffic and additional vehicles | Long journeys retain consistent scale, bounded memory and stable interaction. |
+| **7 — Disaster simulation** | Floods, landslides, blocked roads, emergency events and rescue missions | Events affect traversal and can be completed or recovered from saved sessions. |
 | **8 — Multiplayer** | Server-authoritative state, player synchronization and cooperative missions | Multiple clients agree on vehicle and mission state under tested network conditions. |
-| **9 — Optimization and public release** | Cross-browser compatibility, mobile controls, performance tuning and deployment | Target devices meet measured budgets and release checks pass. |
+| **9 — Optimization and public release** | Cross-browser support, mobile controls, performance tuning, accessibility and release preparation | Target devices meet measured budgets and release checks pass. |
 
-## Before Phase 2
+## Phase 3 prerequisites
 
-Choose the first route's length and tile size, establish tile-scoped resource ownership and coordinate conventions, and agree on mesh, instance and memory budgets on representative hardware. Extend the ground-contact tests across road shoulders and tile seams. Decide which vegetation, structures and roadside objects need collision proxies before increasing scene density.
+Phase 2 provides shared road/terrain height functions, a bounded route network, streamed terrain colliders, bridge and building proxies, controls, and repeatable world/physics verification. Phase 3 should replace the speed-target test body with a wheel/tire and suspension model, tune grip and braking against the existing surfaces, and add repeatable handling scenarios. The current car visual is only a shell, and its current road-follow control does not yet model tire forces.

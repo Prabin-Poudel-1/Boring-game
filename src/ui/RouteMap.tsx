@@ -1,122 +1,269 @@
-import { useEffect, useRef } from 'react'
-import { heightAt, roadCenter } from '../world/landscape'
-import { telemetry } from '../state/game'
+import { useEffect, useRef, useState } from 'react'
+import { heightAt, riverAt, roads, settlements, landmarks, WORLD_BOUNDS } from '../world/region'
+import { field, ramp } from '../world/tiles/field'
+import { telemetry, useGame } from '../state/game'
+import { Icon } from './Icon'
 
-// Marching squares over the same height function as the engine. Contour tiles
-// are baked to a small canvas once. Only the crop and position marker move.
-function bakeMap() {
-  const map = document.createElement('canvas')
-  map.width = 600
-  map.height = 720
-  const ctx = map.getContext('2d')!,
-    ox = 300,
-    oz = 480,
-    spacing = 6
-  ctx.fillStyle = '#263230'
-  ctx.fillRect(0, 0, map.width, map.height)
-  const at = (x: number, z: number) => heightAt(x - ox, z - oz)
-  ctx.lineWidth = 0.85
-  for (let z = 0; z < map.height; z += spacing)
-    for (let x = 0; x < map.width; x += spacing) {
-      const corners = [
-        [x, z],
-        [x + spacing, z],
-        [x + spacing, z + spacing],
-        [x, z + spacing],
-      ]
-      const v = corners.map(([a, b]) => at(a, b))
-      for (
-        let level = Math.ceil(Math.min(...v) / 1.75) * 1.75;
-        level <= Math.max(...v);
-        level += 1.75
-      ) {
-        const points: number[][] = []
-        for (let i = 0; i < 4; i++) {
-          const j = (i + 1) % 4
-          if (v[i] < level === v[j] < level) continue
-          const f = (level - v[i]) / (v[j] - v[i])
-          points.push([
-            corners[i][0] + (corners[j][0] - corners[i][0]) * f,
-            corners[i][1] + (corners[j][1] - corners[i][1]) * f,
-          ])
+const SIZE = 640
+let atlas: HTMLCanvasElement | undefined
+
+function buildAtlas() {
+  if (atlas) return atlas
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = SIZE
+  const ctx = canvas.getContext('2d')!
+  const pixels = ctx.createImageData(SIZE, SIZE)
+  const block = 10
+  for (let y = 0; y < SIZE; y += block) {
+    for (let x = 0; x < SIZE; x += block) {
+      const wx = WORLD_BOUNDS.minX + (x / SIZE) * 4096
+      const wz = WORLD_BOUNDS.minZ + (y / SIZE) * 4096
+      const elevation = heightAt(wx, wz)
+      const relief = field(wx / 110, wz / 104, 3701) * 0.6 + field(wx / 31, wz / 35, 3717) * 0.4
+      const slope =
+        Math.hypot(
+          heightAt(wx + 16, wz) - heightAt(wx - 16, wz),
+          heightAt(wx, wz + 16) - heightAt(wx, wz - 16),
+        ) / 32
+      const snow = ramp(350, 540, elevation)
+      const shade =
+        0.82 +
+        0.27 * relief -
+        0.42 * ramp(0.35, 0.9, slope) +
+        0.13 * Math.sin(wx * 0.006 + wz * 0.003)
+      const low = [77, 88, 64]
+      const high = [134, 143, 125]
+      const white = [213, 218, 209]
+      const value = (a: number[], b: number[], t: number) => a.map((n, i) => n + (b[i] - n) * t)
+      const rgb = value(value(low, high, ramp(100, 350, elevation)), white, snow)
+      for (let py = y; py < y + block; py++)
+        for (let px = x; px < x + block; px++) {
+          const i = (py * SIZE + px) * 4
+          pixels.data[i] = rgb[0] * shade
+          pixels.data[i + 1] = rgb[1] * shade
+          pixels.data[i + 2] = rgb[2] * shade
+          pixels.data[i + 3] = 255
         }
-        ctx.strokeStyle = level % 7 === 0 ? '#68736a' : '#49594f'
-        for (let i = 0; i + 1 < points.length; i += 2) {
-          ctx.beginPath()
-          ctx.moveTo(points[i][0], points[i][1])
-          ctx.lineTo(points[i + 1][0], points[i + 1][1])
-          ctx.stroke()
-        }
-      }
     }
-  ctx.beginPath()
-  for (let z = -300; z <= 100; z++) {
-    const x = ox + roadCenter(z)
-    if (z === -300) ctx.moveTo(x, z + oz)
-    else ctx.lineTo(x, z + oz)
   }
-  ctx.lineWidth = 4
-  ctx.strokeStyle = '#172120'
+  ctx.putImageData(pixels, 0, 0)
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  for (let z = -2048; z <= 2048; z += 4) {
+    const river = riverAt(z)
+    const x = ((river.x - WORLD_BOUNDS.minX) / 4096) * SIZE
+    const y = ((z - WORLD_BOUNDS.minZ) / 4096) * SIZE
+    if (z === -2048) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.strokeStyle = '#294d4c'
+  ctx.lineWidth = 7
   ctx.stroke()
-  ctx.lineWidth = 2
-  ctx.strokeStyle = '#eabd66'
+  ctx.strokeStyle = '#8db4ab'
+  ctx.lineWidth = 3
   ctx.stroke()
-  return map
+  for (const road of roads) {
+    ctx.beginPath()
+    road.points.forEach((point, i) => {
+      const x = ((point.x - WORLD_BOUNDS.minX) / 4096) * SIZE
+      const y = ((point.z - WORLD_BOUNDS.minZ) / 4096) * SIZE
+      if (i === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    })
+    ctx.strokeStyle = 'rgba(32, 36, 31, .9)'
+    ctx.lineWidth = 1 + (road.width / 4096) * SIZE
+    ctx.stroke()
+    ctx.strokeStyle =
+      road.kind === 'asphalt' ? '#ead8ae' : road.kind === 'gravel' ? '#d3bd8e' : '#b09a72'
+    ctx.lineWidth = Math.max(0.8, (road.width / 4096) * SIZE * 0.45)
+    ctx.stroke()
+  }
+  atlas = canvas
+  return canvas
 }
-export function RouteMap() {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const canvas = ref.current!,
-      ctx = canvas.getContext('2d')!,
-      map = bakeMap()
-    const draw = (x: number, z: number, yaw: number) => {
-      const w = canvas.width / 2,
-        h = canvas.height / 2
-      ctx.setTransform(2, 0, 0, 2, 0, 0)
-      ctx.clearRect(0, 0, w, h)
-      ctx.drawImage(map, 300 + x - w * 0.48, 480 + z - h * 0.56, w, h, 0, 0, w, h)
-      ctx.strokeStyle = 'rgba(213,224,206,.09)'
-      ctx.lineWidth = 0.6
-      for (let n = 0; n < w; n += 24) {
-        ctx.beginPath()
-        ctx.moveTo(n, 0)
-        ctx.lineTo(n, h)
-        ctx.stroke()
-      }
-      for (let n = 0; n < h; n += 24) {
-        ctx.beginPath()
-        ctx.moveTo(0, n)
-        ctx.lineTo(w, n)
-        ctx.stroke()
-      }
-      ctx.save()
-      ctx.translate(w * 0.48, h * 0.56)
-      ctx.rotate(yaw)
-      ctx.beginPath()
-      ctx.arc(0, 0, 12, 0, Math.PI * 2)
-      ctx.fillStyle = 'rgba(244,179,71,.2)'
-      ctx.fill()
-      ctx.strokeStyle = 'rgba(244,179,71,.6)'
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(0, -7)
-      ctx.lineTo(5, 5)
-      ctx.lineTo(0, 3)
-      ctx.lineTo(-5, 5)
-      ctx.closePath()
-      ctx.fillStyle = '#ffca70'
-      ctx.fill()
-      ctx.restore()
+function xy(x: number, z: number, w: number, h: number, scale: number, cx: number, cz: number) {
+  return { x: w / 2 + (x - cx) * scale, y: h / 2 + (z - cz) * scale }
+}
+function drawMap(
+  canvas: HTMLCanvasElement,
+  player: { x: number; z: number; heading: number },
+  zoom: number,
+  full: boolean,
+) {
+  const ctx = canvas.getContext('2d')!
+  const w = canvas.width,
+    h = canvas.height
+  ctx.clearRect(0, 0, w, h)
+  const map = buildAtlas()
+  let scale: number, cx: number, cz: number
+  if (full) {
+    const square = Math.min(w, h)
+    ctx.fillStyle = '#202b27'
+    ctx.fillRect(0, 0, w, h)
+    ctx.drawImage(map, (w - square) / 2, (h - square) / 2, square, square)
+    scale = square / 4096
+    cx = 0
+    cz = 0
+  } else {
+    const spanX = 1400 / zoom,
+      spanZ = spanX * (h / w),
+      sourceX = (spanX / 4096) * SIZE,
+      sourceZ = (spanZ / 4096) * SIZE
+    const sx = ((player.x - WORLD_BOUNDS.minX) / 4096) * SIZE
+    const sy = ((player.z - WORLD_BOUNDS.minZ) / 4096) * SIZE
+    ctx.drawImage(map, sx - sourceX / 2, sy - sourceZ / 2, sourceX, sourceZ, 0, 0, w, h)
+    scale = w / spanX
+    cx = player.x
+    cz = player.z
+  }
+  if (full) {
+    ctx.fillStyle = '#f1e8d1'
+    ctx.font = '600 12px Arial'
+    ctx.textBaseline = 'middle'
+    for (const road of roads) {
+      const p = road.points[Math.floor(road.points.length * 0.5)]
+      const at = xy(p.x, p.z, w, h, scale, 0, 0)
+      ctx.fillText(road.name, at.x + 5, at.y - 7)
     }
-    draw(roadCenter(0), 0, 0)
-    return telemetry.subscribe((s) => draw(s.x, s.z, s.viewHeading))
-  }, [])
+    ctx.fillStyle = '#edf0e8'
+    ctx.font = '600 13px monospace'
+    ctx.textAlign = 'right'
+    ctx.textBaseline = 'top'
+    ctx.fillText('N ↑', w - 20, 20)
+  }
+  for (const town of settlements) {
+    const p = xy(town.x, town.z, w, h, scale, cx, cz)
+    if (p.x < -40 || p.y < -25 || p.x > w + 40 || p.y > h + 25) continue
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, full ? 6 : 5, 0, Math.PI * 2)
+    ctx.fillStyle = '#edc27a'
+    ctx.fill()
+    ctx.strokeStyle = '#25302b'
+    ctx.lineWidth = 2
+    ctx.stroke()
+    if (full || scale > 0.55) {
+      ctx.fillStyle = '#f3f0e6'
+      ctx.font = full ? '600 12px Arial' : '600 10px Arial'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(town.name, p.x + 9, p.y - 8)
+    }
+  }
+  for (const landmark of landmarks) {
+    const p = xy(landmark.x, landmark.z, w, h, scale, cx, cz)
+    if (p.x < 0 || p.y < 0 || p.x > w || p.y > h) continue
+    ctx.beginPath()
+    ctx.moveTo(p.x, p.y - 4)
+    ctx.lineTo(p.x + 4, p.y)
+    ctx.lineTo(p.x, p.y + 4)
+    ctx.lineTo(p.x - 4, p.y)
+    ctx.closePath()
+    ctx.fillStyle = '#d8ded0'
+    ctx.fill()
+  }
+  if (full) {
+    const p = xy(player.x, player.z, w, h, scale, 0, 0)
+    ctx.save()
+    ctx.translate(p.x, p.y)
+    ctx.rotate(player.heading)
+    ctx.beginPath()
+    ctx.moveTo(0, -9)
+    ctx.lineTo(6, 7)
+    ctx.lineTo(0, 4)
+    ctx.lineTo(-6, 7)
+    ctx.closePath()
+    ctx.fillStyle = '#f6cb7d'
+    ctx.fill()
+    ctx.restore()
+  } else {
+    ctx.save()
+    ctx.translate(w / 2, h / 2)
+    ctx.rotate(player.heading)
+    ctx.beginPath()
+    ctx.arc(0, 0, 11, 0, Math.PI * 2)
+    ctx.fillStyle = '#edbd7438'
+    ctx.fill()
+    ctx.strokeStyle = '#edbd74'
+    ctx.lineWidth = 1.2
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(0, -7)
+    ctx.lineTo(5, 5)
+    ctx.lineTo(0, 3)
+    ctx.lineTo(-5, 5)
+    ctx.closePath()
+    ctx.fillStyle = '#ffe0a1'
+    ctx.fill()
+    ctx.restore()
+  }
+}
+export function RouteMap({ full = false }: { full?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null),
+    scaleRef = useRef<HTMLElement>(null)
+  const [zoom, setZoom] = useState(1)
+  const player = useRef({ x: 650, z: 1350, heading: 0 })
+  useEffect(() => {
+    const render = () => ref.current && drawMap(ref.current, player.current, zoom, full)
+    render()
+    return telemetry.subscribe((sample) => {
+      player.current = { x: sample.x, z: sample.z, heading: sample.viewHeading }
+      render()
+    })
+  }, [zoom, full])
+  useEffect(() => {
+    const updateScale = () => {
+      const width = ref.current?.clientWidth ?? 0,
+        span = full ? 4096 : 1400 / zoom,
+        metres = full ? 1000 : 100
+      if (scaleRef.current) scaleRef.current.style.width = `${(metres * width) / span}px`
+    }
+    updateScale()
+    const observer = new ResizeObserver(updateScale)
+    if (ref.current) observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [zoom, full])
   return (
-    <canvas
-      width="444"
-      height="208"
-      ref={ref}
-      aria-label="Local topographic map with road and current position"
-    />
+    <div className={full ? 'world-map' : 'mini-map'}>
+      <canvas
+        ref={ref}
+        width={full ? 960 : 444}
+        height={full ? 900 : 208}
+        aria-label={full ? 'Topographic map of the Himalayan region' : 'Local road map'}
+      />
+      {!full && (
+        <div className="map-zoom">
+          <button
+            aria-label="Zoom map out"
+            onClick={() => setZoom((value) => Math.max(0.65, value * 0.82))}
+          >
+            −
+          </button>
+          <button
+            aria-label="Zoom map in"
+            onClick={() => setZoom((value) => Math.min(2.6, value * 1.22))}
+          >
+            +
+          </button>
+          <button
+            aria-label="Open full world map"
+            onClick={() => useGame.setState({ panel: 'map' })}
+          >
+            <Icon name="map" size={14} />
+          </button>
+        </div>
+      )}
+      <div className="map-scale" aria-label={full ? 'Scale: one kilometre' : 'Scale: one hundred metres'}>
+        {full ? '1 km' : '100 m'}<i ref={scaleRef} />
+      </div>
+      {full && (
+        <div className="map-legend">
+          <span className="legend-road" />
+          Roads <span className="legend-river" />
+          Seti River <span className="legend-town" />
+          Settlements <b>4 × 4 KM</b>
+        </div>
+      )}
+    </div>
   )
 }

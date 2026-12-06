@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useGame, type Quality } from '../state/game'
 import { Icon } from './Icon'
 import type { Simulation } from '../engine/Simulation'
+import { RouteMap } from './RouteMap'
 const bindings = [
   ['W / ↑', 'Move forward'],
   ['S / ↓', 'Reverse or move back'],
@@ -12,6 +13,7 @@ const bindings = [
   ['SCROLL', 'Zoom'],
   ['C', 'Switch camera'],
   ['H', 'Toggle diagnostics'],
+  ['M', 'Open the world map'],
   ['ESC', 'Pause or resume'],
 ]
 export function Menu({ engine }: { engine: Simulation | null }) {
@@ -28,7 +30,7 @@ export function Menu({ engine }: { engine: Simulation | null }) {
   return (
     <dialog
       ref={dialog}
-      className="menu"
+      className={'menu ' + (s.panel === 'map' ? 'map-dialog' : '')}
       onCancel={(e) => {
         e.preventDefault()
         close()
@@ -49,13 +51,23 @@ export function Menu({ engine }: { engine: Simulation | null }) {
                 ? 'Controls'
                 : s.panel === 'settings'
                   ? 'Settings'
-                  : 'Simulation paused'}
+                  : s.panel === 'map'
+                    ? 'Kali Gandaki Region'
+                    : 'Simulation paused'}
             </h2>
           </div>
           <button onClick={close} className="icon-btn" aria-label="Close menu">
             <Icon name="close" />
           </button>
         </div>
+        {s.panel === 'map' && (
+          <div className="map-body">
+            <RouteMap full />
+            <p>
+              Baglung Bazaar · Kagbeni Ridge · Marpha Ridge <kbd>M</kbd>
+            </p>
+          </div>
+        )}
         {s.panel === 'pause' && (
           <div className="menu-body">
             <button className="main-action" onClick={close}>

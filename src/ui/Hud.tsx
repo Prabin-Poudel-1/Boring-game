@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { telemetry, useGame, switchCamera, togglePanel } from '../state/game'
 import { RouteMap } from './RouteMap'
 import { Icon } from './Icon'
+import { nearestRoad, settlements } from '../world/region'
 
 export function Masthead({ sound }: { sound: () => void }) {
   const audio = useGame((s) => s.audio),
@@ -20,9 +21,18 @@ export function Masthead({ sound }: { sound: () => void }) {
       </div>
       <div className="build-mark">
         <span className="chipdot" />
-        ENGINE SANDBOX <b>/</b> PHASE 01
+        OPEN WORLD <b>/</b> PHASE 02
       </div>
       <nav aria-label="Simulation controls">
+        <button
+          disabled={!ready}
+          className="icon-btn"
+          title="World map (M)"
+          aria-label="World map"
+          onClick={() => togglePanel('map')}
+        >
+          <Icon name="map" />
+        </button>
         <button
           disabled={!ready}
           className="icon-btn"
@@ -57,7 +67,26 @@ export function Hud() {
     camera = useGame((s) => s.camera)
   useEffect(() => {
     const item = (id: string) => hud.current!.querySelector<HTMLElement>(`[data-read="${id}"]`)!
-    const [fps, ms, speed, gear, alt, trip, heading, bars, tape] = [
+    const [
+      fps,
+      ms,
+      speed,
+      gear,
+      alt,
+      trip,
+      heading,
+      bars,
+      tape,
+      tiles,
+      calls,
+      triangles,
+      vegetation,
+      colliders,
+      generation,
+      memory,
+      location,
+      road,
+    ] = [
       'fps',
       'ms',
       'speed',
@@ -67,6 +96,15 @@ export function Hud() {
       'heading',
       'bars',
       'tape',
+      'tiles',
+      'calls',
+      'triangles',
+      'vegetation',
+      'colliders',
+      'generation',
+      'memory',
+      'location',
+      'road',
     ].map(item)
     return telemetry.subscribe((s) => {
       fps.textContent = s.fps > 0 ? String(Math.round(s.fps)) : '—'
@@ -80,18 +118,32 @@ export function Hud() {
       const signed = deg > 180 ? deg - 360 : deg
       tape.style.transform = `translateX(${-signed * 2.4}px)`
       bars.style.setProperty('--fill', Math.min(100, Math.max(4, (s.speed / 88) * 100)) + '%')
+      tiles.textContent = String(s.stream.activeTiles)
+      calls.textContent = String(s.drawCalls)
+      triangles.textContent = s.triangles.toLocaleString('en-US')
+      vegetation.textContent = s.stream.vegetation.toLocaleString('en-US')
+      colliders.textContent = String(s.stream.colliders)
+      generation.textContent = s.stream.generatedMs.toFixed(1)
+      memory.textContent = s.stream.memoryMB.toFixed(1)
+      location.textContent = settlements.reduce(
+        (a, b) => (Math.hypot(s.x - b.x, s.z - b.z) < Math.hypot(s.x - a.x, s.z - a.z) ? b : a),
+        settlements[0],
+      ).name
+      road.textContent = nearestRoad(s.x, s.z, 200)?.road.name ?? 'Open terrain'
     })
   }, [])
   const labels = ['S', 'SW', 'W', 'NW', 'N', 'NE', 'E', 'SE']
   return (
     <div className="hud" ref={hud}>
+      <output id="benchmark-results" className="benchmark-results" hidden aria-live="polite" />
       <div className="route-title">
         <div className="eyebrow">
-          <i /> TEST ENVIRONMENT
+          <i /> WESTERN NEPAL · OPEN WORLD
         </div>
-        <h1>Kali Gandaki Pass</h1>
+        <h1 data-read="location">Baglung Bazaar</h1>
         <div className="locality">
-          <Icon name="pin" size={13} /> Nepal Himalaya <span>/</span> Alpine road
+          <Icon name="pin" size={13} /> Annapurna foothills <span>/</span>{' '}
+          <span data-read="road">Seti River Viewpoint</span>
         </div>
       </div>
       <div className="compass" aria-label="Camera bearing">
@@ -134,20 +186,54 @@ export function Hud() {
             <dt>Renderer</dt>
             <dd className="backend">{backend}</dd>
           </div>
+          <div>
+            <dt>Active tiles</dt>
+            <dd>
+              <b data-read="tiles">0</b>
+              <small> / 81</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Draw calls</dt>
+            <dd data-read="calls">0</dd>
+          </div>
+          <div>
+            <dt>Triangles</dt>
+            <dd data-read="triangles">0</dd>
+          </div>
+          <div>
+            <dt>Vegetation</dt>
+            <dd data-read="vegetation">0</dd>
+          </div>
+          <div>
+            <dt>Colliders</dt>
+            <dd data-read="colliders">0</dd>
+          </div>
+          <div>
+            <dt>Tile build avg.</dt>
+            <dd>
+              <b data-read="generation">0</b>
+              <small> ms</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Tile memory</dt>
+            <dd>
+              <b data-read="memory">0</b>
+              <small> MB</small>
+            </dd>
+          </div>
         </dl>
       </div>
       <div className="navigation glass">
         <div className="card-cap">
           <span>
-            <Icon name="map" size={14} /> ROUTE MAP
+            <Icon name="map" size={14} /> REGION MAP
           </span>
           <em>N ↑</em>
         </div>
         <div className="map-wrap">
           <RouteMap />
-          <div className="map-scale">
-            25 m<i />
-          </div>
         </div>
         <div className="map-bottom">
           <Icon name="peak" size={15} />
@@ -217,6 +303,9 @@ export function CommandBar() {
         onClick={() => useGame.setState({ diagnostics: !diag })}
       >
         <kbd>H</kbd> Diagnostics
+      </button>
+      <button className="controls-btn" onClick={() => togglePanel('map')}>
+        <Icon name="map" size={15} /> Map
       </button>
       <button className="controls-btn" onClick={() => togglePanel('controls')}>
         <Icon name="keyboard" size={16} /> Controls
