@@ -15,6 +15,12 @@ try {
   assert.equal(new Set(region.roads.map((road) => road.name)).size, region.roads.length)
   assert.ok(region.roads.every((road) => road.width > 0), 'each road needs a positive width')
   assert.equal(region.START_SPAWN.id, 'baglung-kagbeni-spawn-0')
+  for (const road of region.roads)
+    for (const point of road.points) {
+      assert.ok([point.x, point.y, point.z, point.s].every(Number.isFinite), road.id + ' has finite samples')
+      assert.ok(point.x >= region.WORLD_BOUNDS.minX && point.x <= region.WORLD_BOUNDS.maxX)
+      assert.ok(point.z >= region.WORLD_BOUNDS.minZ && point.z <= region.WORLD_BOUNDS.maxZ)
+    }
   const totalRoad = region.roads.reduce((sum, road) => sum + road.length, 0)
   assert.ok(totalRoad >= 8000 && totalRoad <= 12000, 'road network is 8–12 km')
   for (const road of region.roads) {
