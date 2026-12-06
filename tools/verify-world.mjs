@@ -30,6 +30,8 @@ try {
       assert.ok(road.points[i].s > road.points[i - 1].s, road.id + ' chainage must increase')
   }
   for (const town of region.settlements) assert.ok(region.nearestRoad(town.x, town.z, 200))
+  assert.equal(new Set(region.settlements.map((town) => town.kind)).size, 3)
+  assert.equal(new Set(region.settlements.map((town) => town.name)).size, region.settlements.length)
   for (let i = 0; i < region.roads.length; i++)
     for (let j = i + 1; j < region.roads.length; j++) {
       const a = region.roads[i],
