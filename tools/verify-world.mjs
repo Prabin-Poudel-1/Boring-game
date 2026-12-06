@@ -39,6 +39,12 @@ try {
     assert.ok([building.x, building.y, building.z, building.yaw].every(Number.isFinite))
     assert.ok(building.width > 0 && building.depth > 0 && building.height > 0)
   }
+  assert.equal(new Set(region.landmarks.map((landmark) => landmark.id)).size, region.landmarks.length)
+  for (const landmark of region.landmarks) {
+    assert.ok([landmark.x, landmark.y, landmark.z].every(Number.isFinite))
+    assert.ok(landmark.x >= region.WORLD_BOUNDS.minX && landmark.x <= region.WORLD_BOUNDS.maxX)
+    assert.ok(landmark.z >= region.WORLD_BOUNDS.minZ && landmark.z <= region.WORLD_BOUNDS.maxZ)
+  }
   for (let i = 0; i < region.roads.length; i++)
     for (let j = i + 1; j < region.roads.length; j++) {
       const a = region.roads[i],
