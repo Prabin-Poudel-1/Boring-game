@@ -17,6 +17,12 @@ try {
   assert.equal(region.START_SPAWN.id, 'baglung-kagbeni-spawn-0')
   const totalRoad = region.roads.reduce((sum, road) => sum + road.length, 0)
   assert.ok(totalRoad >= 8000 && totalRoad <= 12000, 'road network is 8–12 km')
+  for (const road of region.roads) {
+    assert.equal(road.points[0].s, 0)
+    assert.equal(road.points.at(-1).s, road.length)
+    for (let i = 1; i < road.points.length; i++)
+      assert.ok(road.points[i].s > road.points[i - 1].s, road.id + ' chainage must increase')
+  }
   for (const town of region.settlements) assert.ok(region.nearestRoad(town.x, town.z, 200))
   for (let i = 0; i < region.roads.length; i++)
     for (let j = i + 1; j < region.roads.length; j++) {
