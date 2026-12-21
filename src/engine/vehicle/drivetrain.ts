@@ -58,3 +58,32 @@ export function selectNextGear(
   }
   return currentGear
 }
+
+export function computeEngineRpm(
+  wheelOmegaAvg: number,
+  gear: GearState,
+  driveMode: DriveMode,
+  throttle: number,
+  previousRpm: number,
+  dt: number,
+  spec: VehicleSpec,
+): { rpm: number; clutch: number } {
+  const ratio = Math.abs(effectiveGearRatio(gear, driveMode, spec))
+  if (ratio === 0) {
+    const target = spec.idleRpm + throttle * (spec.redlineRpm - spec.idleRpm) * 0.55
+    const rpm = previousRpm + (target - previousRpm) * Math.min(1, dt * 6)
+    return { rpm: Math.min(spec.maxRpm, Math.max(spec.idleRpm, rpm)), clutch: 0 }
+  }
+  const coupledRpm = (Math.abs(wheelOmegaAvg) * ratio * 60) / (Math.PI * 2)
+  // Smooth slip engagement off the line so the engine never stalls on steep grades.
+  const engageSpeedRpm = spec.idleRpm * 1.55
+  const clutch = Math.max(
+    throttle > 0.05 ? 0.35 : 0.15,
+    Math.min(1, coupledRpm / engageSpeedRpm),
+  )
+  const launchRpm = spec.idleRpm + throttle * 1150
+  const targetRpm = Math.max(spec.idleRpm, launchRpm * (1 - clutch) + coupledRpm * clutch)
+  const blend = Math.min(1, dt * 11)
+  const rpm = Math.min(spec.maxRpm, previousRpm + (targetRpm - previousRpm) * blend)
+  return { rpm, clutch }
+}
