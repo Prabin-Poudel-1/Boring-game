@@ -311,4 +311,257 @@ export class VehicleController {
     }
     return solved
   }
+
+  private stepTireForces(
+    input: VehicleControlInput,
+    altitudeM: number,
+    dt: number,
+  ) {
+    const lin = this.body.linvel()
+    const ang = this.body.angvel()
+    this.longitudinalSpeed =
+      lin.x * this.tempForward.x + lin.y * this.tempForward.y + lin.z * this.tempForward.z
+    this.lateralSpeed =
+      lin.x * this.tempRight.x + lin.y * this.tempRight.y + lin.z * this.tempRight.z
+    this.speed = this.longitudinalSpeed
+
+    const steerLimit = maxSteerAngleAtSpeed(
+      this.longitudinalSpeed,
+      this.spec.maxSteerAngle,
+      this.spec.steerSpeedFalloff,
+    )
+    this.steerRackAngle = stepSteeringRack(
+      this.steerRackAngle,
+      input.steer,
+      steerLimit,
+      this.spec.steerRate,
+      this.spec.steerReturnRate,
+      dt,
+      this.longitudinalSpeed,
+    )
+    const assistedSteer = applyCounterSteerAssist(
+      this.steerRackAngle,
+      this.lateralSpeed,
+      this.longitudinalSpeed,
+      this.spec.maxSteerAngle,
+      this.spec.counterSteerGain,
+    )
+    const ackermann = computeAckermannAngles(
+      assistedSteer,
+      this.spec.wheelbase,
+      this.spec.trackWidth,
+    )
+    this.wheels.fl.steerAngle = ackermann.left
+    this.wheels.fr.steerAngle = ackermann.right
+    this.wheels.rl.steerAngle = 0
+    this.wheels.rr.steerAngle = 0
+
+    const reverseIntent = input.brake > 0.1 && this.longitudinalSpeed < 0.8 && input.throttle < 0.05
+    const drivenAvgOmega =
+      this.driveMode === "2WD"
+        ? (this.wheels.rl.angularVelocity + this.wheels.rr.angularVelocity) * 0.5
+        : (this.wheels.fl.angularVelocity +
+            this.wheels.fr.angularVelocity +
+            this.wheels.rl.angularVelocity +
+            this.wheels.rr.angularVelocity) *
+          0.25
+
+    const activeThrottle = reverseIntent ? input.brake : input.throttle * (input.boost ? 1.0 : 0.84)
+    const activeBrake = reverseIntent ? input.throttle : input.brake
+    this.gear = selectNextGear(
+      this.gear,
+      this.rpm,
+      this.longitudinalSpeed,
+      activeThrottle,
+      reverseIntent,
+      input.boost,
+      this.spec,
+    )
+    const rpmState = computeEngineRpm(
+      drivenAvgOmega,
+      this.gear,
+      this.driveMode,
+      activeThrottle,
+      this.rpm,
+      dt,
+      this.spec,
+    )
+    this.rpm = rpmState.rpm
+    const altFactor = altitudePowerFactor(altitudeM)
+    const engineTorque = computeEngineTorque(this.rpm, activeThrottle, altFactor, this.spec)
+    const wheelTorques = distributeDrivetrainTorque(
+      engineTorque,
+      this.gear,
+      this.driveMode,
+      {
+        fl: this.wheels.fl.angularVelocity,
+        fr: this.wheels.fr.angularVelocity,
+        rl: this.wheels.rl.angularVelocity,
+        rr: this.wheels.rr.angularVelocity,
+      },
+      this.spec,
+    )
+
+    this.absActiveAny = false
+    const surfaceCounts = new Map<SurfaceKind, number>()
+    for (const wSpec of this.spec.wheels) {
+      const wheel = this.wheels[wSpec.id]
+      const susp = wheel.suspension
+      wheel.driveTorque = wheelTorques[wSpec.id]
+      if (!susp.grounded || susp.normalLoad <= 0) {
+        wheel.brakeTorque = activeBrake * this.spec.maxBrakeTorqueNm * 0.5
+        const net = wheel.driveTorque - Math.sign(wheel.angularVelocity) * wheel.brakeTorque
+        wheel.angularVelocity = Math.max(-140, Math.min(140, wheel.angularVelocity + (net / wSpec.inertia) * dt))
+        wheel.spinAngle += wheel.angularVelocity * dt
+        wheel.tire = {
+          slipRatio: 0,
+          slipAngle: 0,
+          longitudinalForce: 0,
+          lateralForce: 0,
+          rollingDrag: 0,
+          combinedUtilization: 0,
+          absActive: false,
+        }
+        wheel.brakeTempC = stepBrakeTemperature(wheel.brakeTempC, 0, wheel.angularVelocity, this.longitudinalSpeed, dt, this.spec)
+        continue
+      }
+
+      surfaceCounts.set(susp.surface, (surfaceCounts.get(susp.surface) ?? 0) + 1)
+      const surfaceProps = getSurfaceProperties(susp.surface)
+      const rx = susp.contactPoint.x - this.position.x
+      const ry = susp.contactPoint.y - this.position.y
+      const rz = susp.contactPoint.z - this.position.z
+      const vwx = lin.x + (ang.y * rz - ang.z * ry)
+      const vwy = lin.y + (ang.z * rx - ang.x * rz)
+      const vwz = lin.z + (ang.x * ry - ang.y * rx)
+
+      this.tempNormal.set(susp.contactNormal.x, susp.contactNormal.y, susp.contactNormal.z).normalize()
+      this.tempQuat.setFromAxisAngle(this.tempNormal, -wheel.steerAngle)
+      this.tempWheelFwd.copy(this.tempForward).applyQuaternion(this.tempQuat)
+      const projFwd = this.tempWheelFwd.dot(this.tempNormal)
+      this.tempWheelFwd.addScaledVector(this.tempNormal, -projFwd).normalize()
+      this.tempWheelRight.crossVectors(this.tempWheelFwd, this.tempNormal).normalize()
+
+      const vLong = vwx * this.tempWheelFwd.x + vwy * this.tempWheelFwd.y + vwz * this.tempWheelFwd.z
+      const vLat = vwx * this.tempWheelRight.x + vwy * this.tempWheelRight.y + vwz * this.tempWheelRight.z
+
+      const slipRatio = computeSlipRatio(wheel.angularVelocity, wSpec.radius, vLong)
+      const slipAngle = computeSlipAngle(vLat, vLong)
+      const friction = effectiveSurfaceFriction(
+        susp.normalLoad,
+        surfaceProps,
+        this.spec.tireLoadSensitivity,
+        this.spec.tireLoadRefN,
+      )
+      const rawFx = computeLongitudinalForce(
+        slipRatio,
+        susp.normalLoad,
+        friction.muPeak,
+        friction.muSlide,
+        surfaceProps,
+        this.spec.tirePacejkaLongB,
+        this.spec.tirePacejkaLongC,
+      )
+      const rawFy = computeLateralForce(
+        slipAngle,
+        susp.normalLoad,
+        friction.muPeak,
+        friction.muSlide,
+        surfaceProps,
+        this.spec.tirePacejkaLatB,
+        this.spec.tirePacejkaLatC,
+      )
+      const maxTire = friction.muPeak * susp.normalLoad
+      const combined = applyFrictionEllipse(rawFx, rawFy, maxTire, maxTire * 1.04)
+      const rollingDrag = computeRollingResistance(susp.normalLoad, vLong, surfaceProps)
+      const brakeRes = computeWheelBrakeTorque(
+        wSpec.axle,
+        activeBrake,
+        input.handbrake,
+        slipRatio,
+        this.longitudinalSpeed,
+        wheel.brakeTempC,
+        this.spec,
+      )
+      wheel.brakeTorque = brakeRes.torqueNm
+      if (brakeRes.absActive) this.absActiveAny = true
+      wheel.brakeTempC = stepBrakeTemperature(
+        wheel.brakeTempC,
+        wheel.brakeTorque,
+        wheel.angularVelocity,
+        this.longitudinalSpeed,
+        dt,
+        this.spec,
+      )
+
+      // Update wheel angular velocity with implicit braking clamp to prevent sign chatter.
+      const driveMinusTire = wheel.driveTorque - combined.longitudinalForce * wSpec.radius
+      let nextOmega = wheel.angularVelocity + (driveMinusTire / wSpec.inertia) * dt
+      const brakeDeltaOmega = (wheel.brakeTorque / wSpec.inertia) * dt
+      if (Math.abs(nextOmega) <= brakeDeltaOmega) {
+        nextOmega = 0
+      } else {
+        nextOmega -= Math.sign(nextOmega) * brakeDeltaOmega
+      }
+      // Keep wheel roughly coupled during low-speed rolling without artificial slip.
+      if (activeThrottle < 0.05 && activeBrake < 0.05 && !input.handbrake && Math.abs(vLong) > 0.25) {
+        const rollingOmega = vLong / wSpec.radius
+        nextOmega += (rollingOmega - nextOmega) * Math.min(1, dt * 8)
+      }
+      wheel.angularVelocity = Math.max(-140, Math.min(140, nextOmega))
+      wheel.spinAngle += wheel.angularVelocity * dt
+
+      // Low-speed lateral damping stops idle micro-drift on cambered roads.
+      const latDamp = Math.abs(vLong) < 1.2 && Math.abs(vLat) < 0.8 ? -vLat * susp.normalLoad * 0.18 : 0
+      const appliedFx = combined.longitudinalForce + rollingDrag
+      const appliedFy = combined.lateralForce + latDamp
+      const forcePoint = {
+        x: susp.contactPoint.x,
+        y: susp.contactPoint.y * 0.62 + this.position.y * 0.38,
+        z: susp.contactPoint.z,
+      }
+      this.body.applyImpulseAtPoint(
+        {
+          x: (this.tempWheelFwd.x * appliedFx + this.tempWheelRight.x * appliedFy) * dt,
+          y: (this.tempWheelFwd.y * appliedFx + this.tempWheelRight.y * appliedFy) * dt,
+          z: (this.tempWheelFwd.z * appliedFx + this.tempWheelRight.z * appliedFy) * dt,
+        },
+        forcePoint,
+        true,
+      )
+      wheel.tire = {
+        slipRatio,
+        slipAngle,
+        longitudinalForce: appliedFx,
+        lateralForce: appliedFy,
+        rollingDrag,
+        combinedUtilization: combined.utilization,
+        absActive: brakeRes.absActive,
+      }
+    }
+    let topSurface: SurfaceKind = this.primarySurface
+    let topCount = 0
+    for (const [kind, count] of surfaceCounts) {
+      if (count > topCount) {
+        topCount = count
+        topSurface = kind
+      }
+    }
+    this.primarySurface = topSurface
+
+    const aero = computeAeroForces(
+      this.longitudinalSpeed,
+      altitudeM,
+      this.spec.aeroDragArea,
+      this.spec.aeroDownforceCoeff,
+    )
+    this.body.applyImpulse(
+      {
+        x: -this.tempForward.x * aero.dragN * dt,
+        y: -aero.downforceN * dt,
+        z: -this.tempForward.z * aero.dragN * dt,
+      },
+      true,
+    )
+  }
 }
