@@ -78,6 +78,23 @@ try {
   const migrated = normalizeCheckpoint({ version: 1, pose: legacyPose })
   assert.equal(migrated?.y, region.heightAt(legacyPose.x, legacyPose.z) + 0.58)
   assert.equal(migrated?.distance, legacyPose.distance)
+  assert.equal(migrated?.driveMode, '4WD')
+  assert.equal(migrated?.presetId, 'utility')
+  const v2 = normalizeCheckpoint({ version: 2, pose: { ...legacyPose, y: region.heightAt(legacyPose.x, legacyPose.z) + 0.72 } })
+  assert.equal(v2?.driveMode, '4WD')
+  assert.equal(v2?.presetId, 'utility')
+  const v3 = normalizeCheckpoint({
+    version: 3,
+    pose: { ...legacyPose, y: region.heightAt(legacyPose.x, legacyPose.z) + 0.72, driveMode: '4L', presetId: 'rally' },
+  })
+  assert.equal(v3?.driveMode, '4L')
+  assert.equal(v3?.presetId, 'rally')
+  const v3Fallback = normalizeCheckpoint({
+    version: 3,
+    pose: { ...legacyPose, y: region.heightAt(legacyPose.x, legacyPose.z) + 0.72, driveMode: 'INVALID', presetId: 'UNKNOWN' },
+  })
+  assert.equal(v3Fallback?.driveMode, '4WD')
+  assert.equal(v3Fallback?.presetId, 'utility')
   assert.throws(
     () => normalizeCheckpoint({ version: 2, pose: { ...legacyPose, y: 9999 } }),
     /height/,
