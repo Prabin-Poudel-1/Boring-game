@@ -274,4 +274,41 @@ export class VehicleController {
       surface,
     }
   }
+
+  private stepSuspensionSubstep(dt: number): Record<WheelId, SuspensionCornerState> {
+    const t = this.body.translation()
+    this.position.set(t.x, t.y, t.z)
+    this.syncBasisFromBody()
+    const hits = {} as Record<WheelId, SuspensionHit>
+    const prevComp = {} as Record<WheelId, number>
+    for (const wSpec of this.spec.wheels) {
+      hits[wSpec.id] = this.castWheelRay(wSpec)
+      prevComp[wSpec.id] = this.wheels[wSpec.id].suspension.compression
+    }
+    const solved = solveFourCornerSuspension(
+      this.spec.wheels,
+      hits,
+      prevComp,
+      this.spec.antiRollFront,
+      this.spec.antiRollRear,
+      this.spec.massKg,
+      dt,
+    )
+    for (const wSpec of this.spec.wheels) {
+      const state = solved[wSpec.id]
+      this.wheels[wSpec.id].suspension = state
+      if (!state.grounded || state.normalLoad <= 0) continue
+      const impulse = state.normalLoad * dt
+      const nx = state.contactNormal.x * 0.25 + this.tempUp.x * 0.75
+      const ny = state.contactNormal.y * 0.25 + this.tempUp.y * 0.75
+      const nz = state.contactNormal.z * 0.25 + this.tempUp.z * 0.75
+      const normLen = Math.hypot(nx, ny, nz) || 1
+      this.body.applyImpulseAtPoint(
+        { x: (nx / normLen) * impulse, y: (ny / normLen) * impulse, z: (nz / normLen) * impulse },
+        state.contactPoint,
+        true,
+      )
+    }
+    return solved
+  }
 }
