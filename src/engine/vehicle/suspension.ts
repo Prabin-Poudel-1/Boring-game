@@ -52,3 +52,9 @@ export function computeAntiRollForces(
     right: rightGrounded ? -force : 0,
   }
 }
+
+export function clampNormalLoad(rawForceN: number, vehicleWeightN: number): number {
+  const maxCornerLoad = vehicleWeightN * 1.85
+  if (!Number.isFinite(rawForceN) || rawForceN <= 0) return 0
+  return Math.min(maxCornerLoad, rawForceN)
+}
