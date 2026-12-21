@@ -61,9 +61,13 @@ export async function runEmergencyBrakingScenario(
   sim: TestWorld,
   surface: 'asphalt' | 'dirt',
 ): Promise<ScenarioResult> {
-  const road = roads.find((r) => r.kind === surface)!
-  const start = sampleRoad(road, road.length * 0.25)
-  const ahead = sampleRoad(road, road.length * 0.25 + 4)
+  const road =
+    surface === 'dirt'
+      ? roads.find((r) => r.id === 'north-lookout') ?? roads.find((r) => r.kind === 'dirt')!
+      : roads.find((r) => r.kind === surface)!
+  const startFrac = surface === 'dirt' ? 0.15 : 0.25
+  const start = sampleRoad(road, road.length * startFrac)
+  const ahead = sampleRoad(road, road.length * startFrac + 4)
   const heading = Math.atan2(ahead.x - start.x, -(ahead.z - start.z))
   sim.setDriveMode('4WD')
   sim.restore({ x: start.x, y: start.y + BODY_RIDE_HEIGHT + 0.08, z: start.z, heading, distance: 0 })
@@ -73,7 +77,7 @@ export async function runEmergencyBrakingScenario(
   let targetSpeed = 0
   for (let i = 0; i < accelTicks; i++) {
     const near = nearestRoad(sim.position.x, sim.position.z, 32)
-    const target = sampleRoad(road, Math.min(road.length, (near?.s ?? road.length * 0.25) + 14))
+    const target = sampleRoad(road, Math.min(road.length, (near?.s ?? road.length * startFrac) + 14))
     const targetHeading = Math.atan2(target.x - sim.position.x, -(target.z - sim.position.z))
     const err = Math.atan2(Math.sin(targetHeading - sim.heading), Math.cos(targetHeading - sim.heading))
     sim.step({ forward: 1, steer: Math.max(-1, Math.min(1, err * 1.8)), brake: false, boost: true })
