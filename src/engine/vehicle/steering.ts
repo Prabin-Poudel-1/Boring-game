@@ -28,3 +28,14 @@ export function computeAckermannAngles(
   // Turning left: left wheel is inside, right wheel is outside.
   return { left: -innerAngle, right: -outerAngle }
 }
+
+export function maxSteerAngleAtSpeed(
+  speedMs: number,
+  maxSteerAngle: number,
+  falloff: number,
+  minFactor = 0.28,
+): number {
+  const absSpeed = Math.abs(speedMs)
+  const scale = Math.max(minFactor, 1 / (1 + absSpeed * falloff + absSpeed * absSpeed * falloff * 0.045))
+  return maxSteerAngle * scale
+}
