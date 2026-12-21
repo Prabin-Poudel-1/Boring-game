@@ -65,3 +65,20 @@ export function stepSteeringRack(
   if (Math.abs(delta) <= maxDelta) return target
   return currentAngle + Math.sign(delta) * maxDelta
 }
+
+/**
+ * Gentle slip-angle damping hint that helps keyboard drivers catch oversteer
+ * on loose gravel hairpins without overriding intentional turn-in.
+ */
+export function applyCounterSteerAssist(
+  steerAngle: number,
+  lateralSpeedMs: number,
+  longitudinalSpeedMs: number,
+  maxSteerAngle: number,
+  gain: number,
+): number {
+  if (gain <= 0 || longitudinalSpeedMs < 3.5) return steerAngle
+  const slipAngle = Math.atan2(lateralSpeedMs, Math.max(2, Math.abs(longitudinalSpeedMs)))
+  const assist = Math.max(-0.18, Math.min(0.18, slipAngle * gain))
+  return Math.max(-maxSteerAngle, Math.min(maxSteerAngle, steerAngle + assist))
+}
