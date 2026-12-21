@@ -10,6 +10,8 @@ try {
   const aeroMod = await server.ssrLoadModule('/src/engine/vehicle/aero.ts')
   const driveMod = await server.ssrLoadModule('/src/engine/vehicle/drivetrain.ts')
   const suspMod = await server.ssrLoadModule('/src/engine/vehicle/suspension.ts')
+  const tireMod = await server.ssrLoadModule('/src/engine/vehicle/tire.ts')
+  const brakeMod = await server.ssrLoadModule('/src/engine/vehicle/brakes.ts')
 
   // Surface grip ordering: dry asphalt > gravel > dirt > mud > snow
   assert.ok(surface.getSurfaceProperties('asphalt').muPeak > surface.getSurfaceProperties('gravel').muPeak)
@@ -137,7 +139,25 @@ try {
   )
   const totalSupport = solved.fl.normalLoad + solved.fr.normalLoad + solved.rl.normalLoad + solved.rr.normalLoad
   assert.ok(totalSupport > scout.massKg * 8 && totalSupport < scout.massKg * 12)
-  console.log("PASS: Group A-F checks")
+  // Group G: tire Pacejka model, friction ellipse, load sensitivity, brakes & ABS
+  const asphalt = surface.getSurfaceProperties("asphalt")
+  const fxPeak = tireMod.computeLongitudinalForce(asphalt.optimalSlipRatio, 4000, 1.0, 0.85, asphalt, 9.2, 1.48)
+  assert.ok(fxPeak > 3800 && fxPeak <= 4050, "longitudinal force peaks near mu*load")
+  const fyLeft = tireMod.computeLateralForce(0.14, 4000, 1.0, 0.85, asphalt, 7.4, 1.38)
+  assert.ok(fyLeft < -3000, "lateral force opposes slip angle")
+  const ellipse = tireMod.applyFrictionEllipse(3600, 3600, 4000, 4000)
+  assert.ok(Math.hypot(ellipse.longitudinalForce, ellipse.lateralForce) <= 4001, "friction ellipse bounds combined force")
+  const lightLoad = tireMod.effectiveSurfaceFriction(2000, asphalt, 0.045, 3800)
+  const heavyLoad = tireMod.effectiveSurfaceFriction(7000, asphalt, 0.045, 3800)
+  assert.ok(lightLoad.muPeak > heavyLoad.muPeak, "load sensitivity lowers mu at heavy load")
+  const absHit = brakeMod.computeWheelBrakeTorque("front", 1.0, false, -0.45, 18, 80, scout)
+  const noAbs = brakeMod.computeWheelBrakeTorque("front", 1.0, false, -0.05, 18, 80, scout)
+  assert.ok(absHit.absActive && absHit.torqueNm < noAbs.torqueNm, "ABS modulates locked wheel")
+  const handbrake = brakeMod.computeWheelBrakeTorque("rear", 0, true, -0.8, 12, 80, scout)
+  assert.ok(!handbrake.absActive && handbrake.torqueNm === scout.handbrakeTorqueNm)
+  const hot = brakeMod.stepBrakeTemperature(100, 2500, 30, 12, 1.0, scout)
+  assert.ok(hot > 100 && brakeMod.computeBrakeFadeFactor(500, scout) < 1)
+  console.log("PASS: Group A-G checks")
 } finally {
   await server.close()
 }
