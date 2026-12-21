@@ -5,6 +5,7 @@ const server = await createServer({ server: { middlewareMode: true }, appType: '
 try {
   const surface = await server.ssrLoadModule('/src/engine/vehicle/surface.ts')
   const region = await server.ssrLoadModule('/src/world/region/index.ts')
+  const specMod = await server.ssrLoadModule('/src/engine/vehicle/spec.ts')
 
   // Surface grip ordering: dry asphalt > gravel > dirt > mud > snow
   assert.ok(surface.getSurfaceProperties('asphalt').muPeak > surface.getSurfaceProperties('gravel').muPeak)
@@ -37,7 +38,30 @@ try {
   assert.ok(Math.abs(b1) <= surface.getSurfaceProperties('dirt').bumpAmplitude * 1.5)
   assert.ok(surface.getSurfaceProperties('dirt').bumpAmplitude > surface.getSurfaceProperties('asphalt').bumpAmplitude)
 
-  console.log('PASS: Group A surface checks')
+  // Group B: vehicle specs and presets
+  for (const presetId of ["utility", "expedition", "rally"]) {
+    const s = specMod.getVehicleSpec(presetId)
+    assert.equal(s.id, presetId)
+    assert.ok(s.massKg > 900 && s.massKg < 3000)
+    assert.equal(s.wheels.length, 4)
+    assert.equal(s.wheels.filter((w) => w.steerable).length, 2)
+    assert.ok(s.wheelbase > 2.0 && s.wheelbase < 2.5)
+    assert.ok(s.trackWidth > 1.4 && s.trackWidth < 1.9)
+    assert.ok(s.gearRatios.length === 5)
+    for (let i = 1; i < s.gearRatios.length; i++) {
+      assert.ok(s.gearRatios[i] < s.gearRatios[i - 1], "gears must strictly descend")
+    }
+    assert.ok(s.torqueCurve[0].rpm < s.redlineRpm)
+    assert.ok(s.redlineRpm < s.maxRpm)
+    assert.ok(s.brakeBiasFront > 0.5 && s.brakeBiasFront < 0.8)
+    for (const w of s.wheels) {
+      assert.ok(w.springRate > 15000 && w.reboundDamping > w.bumpDamping)
+      assert.ok(w.maxJounce < w.restLength && w.bumpStopStart < w.maxJounce)
+    }
+  }
+  assert.ok(specMod.EXPEDITION_SPEC.massKg > specMod.TRAIL_SCOUT_SPEC.massKg)
+  assert.ok(specMod.RALLY_SPEC.massKg < specMod.TRAIL_SCOUT_SPEC.massKg)
+  console.log("PASS: Group A-B checks")
 } finally {
   await server.close()
 }
