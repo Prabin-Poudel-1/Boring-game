@@ -6,6 +6,7 @@ try {
   const surface = await server.ssrLoadModule('/src/engine/vehicle/surface.ts')
   const region = await server.ssrLoadModule('/src/world/region/index.ts')
   const specMod = await server.ssrLoadModule('/src/engine/vehicle/spec.ts')
+  const steerMod = await server.ssrLoadModule('/src/engine/vehicle/steering.ts')
 
   // Surface grip ordering: dry asphalt > gravel > dirt > mud > snow
   assert.ok(surface.getSurfaceProperties('asphalt').muPeak > surface.getSurfaceProperties('gravel').muPeak)
@@ -61,7 +62,23 @@ try {
   }
   assert.ok(specMod.EXPEDITION_SPEC.massKg > specMod.TRAIL_SCOUT_SPEC.massKg)
   assert.ok(specMod.RALLY_SPEC.massKg < specMod.TRAIL_SCOUT_SPEC.massKg)
-  console.log("PASS: Group A-B checks")
+  // Group C: steering geometry and rack dynamics
+  const rightTurn = steerMod.computeAckermannAngles(0.4, 2.17, 1.6)
+  assert.ok(rightTurn.right > rightTurn.left && rightTurn.left > 0, "inner right wheel steers sharper")
+  const leftTurn = steerMod.computeAckermannAngles(-0.4, 2.17, 1.6)
+  assert.ok(leftTurn.left < leftTurn.right && leftTurn.right < 0, "inner left wheel steers sharper")
+  assert.deepEqual(steerMod.computeAckermannAngles(0, 2.17, 1.6), { left: 0, right: 0 })
+  const slowLock = steerMod.maxSteerAngleAtSpeed(2, 0.58, 0.036)
+  const fastLock = steerMod.maxSteerAngleAtSpeed(28, 0.58, 0.036)
+  assert.ok(slowLock > fastLock, "steering lock narrows with speed")
+  let angle = 0
+  for (let i = 0; i < 15; i++) angle = steerMod.stepSteeringRack(angle, 1, 0.55, 2.8, 4.2, 1 / 60, 5)
+  assert.ok(angle > 0.45 && angle <= 0.55)
+  const released = steerMod.stepSteeringRack(angle, 0, 0.55, 2.8, 4.2, 1 / 60, 12)
+  assert.ok(released < angle && released > 0, "rack self-centers on release")
+  const assisted = steerMod.applyCounterSteerAssist(0.1, 3.0, 12.0, 0.58, 0.14)
+  assert.ok(assisted > 0.1, "counter-steer assist dampens rightward slide")
+  console.log("PASS: Group A-C checks")
 } finally {
   await server.close()
 }
