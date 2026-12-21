@@ -21,7 +21,7 @@ export function Masthead({ sound }: { sound: () => void }) {
       </div>
       <div className="build-mark">
         <span className="chipdot" />
-        OPEN WORLD <b>/</b> PHASE 02
+        VEHICLE SIM <b>/</b> PHASE 03
       </div>
       <nav aria-label="Simulation controls">
         <button
