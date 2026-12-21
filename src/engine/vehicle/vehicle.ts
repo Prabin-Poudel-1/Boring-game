@@ -227,4 +227,51 @@ export class VehicleController {
   getChassisClearance(): number {
     return BODY_RIDE_HEIGHT
   }
+
+  private castWheelRay(wheelSpec: WheelSpec): SuspensionHit {
+    const hpLocal = this.tempVecA.set(
+      wheelSpec.hardpoint.x,
+      wheelSpec.hardpoint.y + RAY_ORIGIN_LIFT,
+      wheelSpec.hardpoint.z,
+    )
+    const origin = hpLocal.applyQuaternion(this.quaternion).add(this.position)
+    const dir = this.tempVecB.copy(this.tempUp).negate().normalize()
+    const maxDist = RAY_ORIGIN_LIFT + wheelSpec.restLength + wheelSpec.radius
+    const ray = new RAPIER.Ray(
+      { x: origin.x, y: origin.y, z: origin.z },
+      { x: dir.x, y: dir.y, z: dir.z },
+    )
+    const hit = this.world.castRayAndGetNormal(
+      ray,
+      maxDist,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      this.body,
+    )
+    if (!hit || hit.normal.y < 0.35) {
+      return {
+        grounded: false,
+        length: wheelSpec.restLength,
+        contactPoint: { x: origin.x + dir.x * maxDist, y: origin.y + dir.y * maxDist, z: origin.z + dir.z * maxDist },
+        contactNormal: { x: 0, y: 1, z: 0 },
+        surface: "asphalt",
+      }
+    }
+    const cx = origin.x + dir.x * hit.timeOfImpact
+    const cy = origin.y + dir.y * hit.timeOfImpact
+    const cz = origin.z + dir.z * hit.timeOfImpact
+    const surface = classifySurfaceAt(cx, cz, cy)
+    const speedFactor = Math.min(1, Math.abs(this.longitudinalSpeed) / 3.5)
+    const microBump = sampleSurfaceMicroBump(cx, cz, surface) * speedFactor
+    const rawLength = hit.timeOfImpact - RAY_ORIGIN_LIFT - wheelSpec.radius - microBump
+    return {
+      grounded: rawLength <= wheelSpec.maxDroop,
+      length: Math.max(wheelSpec.restLength - wheelSpec.maxJounce, Math.min(wheelSpec.maxDroop, rawLength)),
+      contactPoint: { x: cx, y: cy, z: cz },
+      contactNormal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
+      surface,
+    }
+  }
 }
