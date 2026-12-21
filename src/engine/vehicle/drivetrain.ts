@@ -107,3 +107,23 @@ export function computeEngineTorque(
   const engineBrake = spec.engineBrakeNm * (0.28 + 0.92 * rpmRatio) * (1 - clampedThrottle)
   return grossTorque - engineBrake
 }
+
+export interface AxleTorqueSplit {
+  front: number
+  rear: number
+}
+
+export function splitTorqueByDriveMode(
+  totalWheelTorqueNm: number,
+  driveMode: DriveMode,
+  centerLockBias: number,
+): AxleTorqueSplit {
+  if (driveMode === "2WD") {
+    return { front: 0, rear: totalWheelTorqueNm }
+  }
+  const frontShare = driveMode === "4L" ? 0.5 : Math.max(0.35, Math.min(0.65, centerLockBias))
+  return {
+    front: totalWheelTorqueNm * frontShare,
+    rear: totalWheelTorqueNm * (1 - frontShare),
+  }
+}
