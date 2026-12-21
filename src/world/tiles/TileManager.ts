@@ -170,7 +170,7 @@ export class TileManager {
     if (previous) this.unload(key, previous)
     const visual = makeTileVisual(data),
       colliderDesc = RAPIER.ColliderDesc.trimesh(data.positions, data.indices)
-    const collider = this.world.createCollider(colliderDesc.setFriction(0.12).setRestitution(0.02))
+    const collider = this.world.createCollider(colliderDesc.setFriction(0.72).setRestitution(0.02))
     this.scene.add(visual.group)
     this.tiles.set(key, {
       lod: data.lod,
