@@ -39,3 +39,29 @@ export function maxSteerAngleAtSpeed(
   const scale = Math.max(minFactor, 1 / (1 + absSpeed * falloff + absSpeed * absSpeed * falloff * 0.045))
   return maxSteerAngle * scale
 }
+
+export function stepSteeringRack(
+  currentAngle: number,
+  steerInput: number,
+  targetLimit: number,
+  steerRate: number,
+  returnRate: number,
+  dt: number,
+  speedMs = 0,
+): number {
+  const clampedInput = Math.max(-1, Math.min(1, steerInput))
+  const target = clampedInput * targetLimit
+  // Self-centering strengthens slightly as speed builds up.
+  const speedSelfCenter = 1 + Math.min(1.1, Math.abs(speedMs) * 0.045)
+  const reversingDirection = clampedInput !== 0 && Math.sign(target) !== Math.sign(currentAngle)
+  const rate =
+    Math.abs(clampedInput) < 0.01
+      ? returnRate * speedSelfCenter
+      : reversingDirection
+        ? Math.max(steerRate, returnRate * 0.9)
+        : steerRate
+  const maxDelta = rate * dt
+  const delta = target - currentAngle
+  if (Math.abs(delta) <= maxDelta) return target
+  return currentAngle + Math.sign(delta) * maxDelta
+}
