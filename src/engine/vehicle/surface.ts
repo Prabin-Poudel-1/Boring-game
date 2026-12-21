@@ -136,3 +136,31 @@ export function classifySurfaceAt(x: number, z: number, y?: number): SurfaceKind
   if (slope > 0.58) return 'rock'
   return 'grass'
 }
+
+function hash2d(ix: number, iz: number): number {
+  const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123
+  return n - Math.floor(n)
+}
+
+function smoothValueNoise(x: number, z: number): number {
+  const ix = Math.floor(x)
+  const iz = Math.floor(z)
+  const fx = x - ix
+  const fz = z - iz
+  const ux = fx * fx * (3 - 2 * fx)
+  const uz = fz * fz * (3 - 2 * fz)
+  const a = hash2d(ix, iz)
+  const b = hash2d(ix + 1, iz)
+  const c = hash2d(ix, iz + 1)
+  const d = hash2d(ix + 1, iz + 1)
+  return (a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz) * 2 - 1
+}
+
+export function sampleSurfaceMicroBump(x: number, z: number, kind: SurfaceKind): number {
+  const props = SURFACE_TABLE[kind]
+  if (props.bumpAmplitude <= 0) return 0
+  const f = props.bumpFrequency
+  const primary = smoothValueNoise(x * f * 0.45, z * f * 0.45)
+  const detail = smoothValueNoise(x * f * 1.1 + 17.3, z * f * 1.1 - 9.1) * 0.4
+  return (primary + detail) * props.bumpAmplitude
+}
