@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import * as THREE from 'three'
 import { createServer } from 'vite'
 
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
@@ -14,6 +15,9 @@ try {
   const brakeMod = await server.ssrLoadModule('/src/engine/vehicle/brakes.ts')
   const smoothMod = await server.ssrLoadModule('/src/engine/input/smoothing.ts')
   const effectsMod = await server.ssrLoadModule('/src/engine/vehicle/effects.ts')
+  const { TestWorld } = await server.ssrLoadModule('/src/engine/physics/TestWorld.ts')
+  const { generateTile } = await server.ssrLoadModule('/src/world/tiles/generate.ts')
+  const { runAllHandlingScenarios } = await server.ssrLoadModule('/src/engine/vehicle/scenarios.ts')
 
   // Surface grip ordering: dry asphalt > gravel > dirt > mud > snow
   assert.ok(surface.getSurfaceProperties('asphalt').muPeak > surface.getSurfaceProperties('gravel').muPeak)
@@ -183,7 +187,42 @@ try {
     driveTorque: 100, brakeTorque: 0, brakeTempC: 40,
   }, 10)
   assert.equal(calmAsphalt, null, "calm asphalt cruise produces no dust")
-  console.log("PASS: Group A-I checks")
+  // Full dynamic handling scenario suite
+  globalThis.Worker = class InlineTileWorker {
+    onmessage = null
+    onerror = null
+    closed = false
+    postMessage(request) {
+      setTimeout(() => {
+        if (this.closed) return
+        try {
+          this.onmessage?.({ data: { id: request.id, data: generateTile(request.ix, request.iz, request.lod) } })
+        } catch (error) {
+          this.onerror?.(error)
+        }
+      }, 0)
+    }
+    terminate() {
+      this.closed = true
+    }
+  }
+  const canvasCtx = { fillRect() {}, fillText() {}, beginPath() {}, stroke() {}, moveTo() {}, bezierCurveTo() {} }
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => canvasCtx }) }
+  const sim = await TestWorld.create(new THREE.Scene())
+  try {
+    await sim.waitForSpawnTile()
+    const results = await runAllHandlingScenarios(sim)
+    for (const r of results) {
+      console.log((r.passed ? 'PASS' : 'FAIL'), r.name, '-', r.summary)
+    }
+    for (const r of results) {
+      assert.ok(r.passed, r.name + ' failed: ' + r.summary)
+    }
+  } finally {
+    sim.dispose()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  console.log('PASS: all Phase 3 vehicle unit and handling scenarios')
 } finally {
   await server.close()
 }
