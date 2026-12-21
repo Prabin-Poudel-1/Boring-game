@@ -175,13 +175,19 @@ export function createTestRover() {
   }
   // Make each wheel in axle-local space so that the spare uses the same mesh
   // profile and the same tread pattern as the four road wheels.
-  function wheel(center, rotation) {
-    const base = new THREE.Vector3(...center)
+  function wheel(center, rotation, targetBatches = batches) {
+    const base = targetBatches === batches ? new THREE.Vector3(...center) : new THREE.Vector3(0, 0, 0)
     function wheelPart(geom, mat, xyz, localRotation = new THREE.Quaternion()) {
       geom.applyQuaternion(localRotation)
       geom.translate(...xyz)
       geom.applyQuaternion(rotation)
-      part(geom, mat, base.toArray())
+      const flat = geom.index ? geom.toNonIndexed() : geom
+      if (flat !== geom) geom.dispose()
+      flat.deleteAttribute("uv")
+      flat.applyMatrix4(new THREE.Matrix4().makeTranslation(base.x, base.y, base.z))
+      const list = targetBatches.get(mat)
+      if (list) list.push(flat)
+      else targetBatches.set(mat, [flat])
     }
     const profile = [
       [0.195, -0.115],
@@ -215,10 +221,40 @@ export function createTestRover() {
     }
   }
   const axle = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2)
-  for (const z of [-1.08, 1.09]) {
+  function buildWheelGroup(name, center, rotation) {
+    const group = new THREE.Group()
+    group.name = name
+    group.position.set(...center)
+    const wheelBatches = new Map()
+    wheel([0, 0, 0], rotation, wheelBatches)
+    for (const [mat, parts] of wheelBatches) {
+      const joined = mergeGeometries(parts)
+      for (const geometry of parts) geometry.dispose()
+      if (!joined) throw new Error("Incompatible wheel geometry")
+      const indexed = mergeVertices(joined)
+      joined.dispose()
+      const mesh = new THREE.Mesh(indexed, mat)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      group.add(mesh)
+    }
+    return group
+  }
+  const articulatedWheels = []
+  for (const [axleName, z] of [["f", -1.08], ["r", 1.09]]) {
     bar(dark, [-0.78, 0.4, z], [0.78, 0.4, z], 0.075)
-    for (const side of [-1, 1]) {
-      wheel([side * 0.8, 0.402, z], axle)
+    for (const [sideName, side] of [["l", -1], ["r", 1]]) {
+      const id = axleName + sideName
+      const spinGroup = buildWheelGroup("wheel-" + id, axleName === "f" ? [0, 0, 0] : [side * 0.8, 0.402, z], axle)
+      if (axleName === "f") {
+        const steerPivot = new THREE.Group()
+        steerPivot.name = "steer-" + id
+        steerPivot.position.set(side * 0.8, 0.402, z)
+        steerPivot.add(spinGroup)
+        articulatedWheels.push(steerPivot)
+      } else {
+        articulatedWheels.push(spinGroup)
+      }
       box(rubber, [side * 0.79, 0.47, z + 0.42], [0.22, 0.25, 0.028], 0.012)
     }
   }
@@ -276,6 +312,31 @@ export function createTestRover() {
     mesh.castShadow = true
     mesh.receiveShadow = true
     rover.add(mesh)
+  }
+  for (const wheelNode of articulatedWheels) rover.add(wheelNode)
+  for (const [sideName, side] of [["l", -1], ["r", 1]]) {
+    const brakeLens = new THREE.Mesh(
+      new THREE.BoxGeometry(0.118, 0.105, 0.016),
+      new THREE.MeshStandardMaterial({ color: 0xbf2f20, emissive: 0x000000, roughness: 0.25 }),
+    )
+    brakeLens.name = "light-brake-" + sideName
+    brakeLens.position.set(side * 0.72, 0.82, 1.792)
+    rover.add(brakeLens)
+    const revLens = new THREE.Mesh(
+      new THREE.BoxGeometry(0.088, 0.048, 0.014),
+      new THREE.MeshStandardMaterial({ color: 0xe8e6db, emissive: 0x000000, roughness: 0.25 }),
+    )
+    revLens.name = "light-reverse-" + sideName
+    revLens.position.set(side * 0.72, 0.936, 1.792)
+    rover.add(revLens)
+    const headLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.095, 0.095, 0.018, 20),
+      new THREE.MeshStandardMaterial({ color: 0xf4ecd0, emissive: 0x000000, roughness: 0.2 }),
+    )
+    headLens.name = "light-head-" + sideName
+    headLens.rotation.x = Math.PI / 2
+    headLens.position.set(side * 0.653, 0.984, -1.874)
+    rover.add(headLens)
   }
   return rover
 }
