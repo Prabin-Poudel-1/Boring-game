@@ -9,6 +9,7 @@ try {
   const steerMod = await server.ssrLoadModule('/src/engine/vehicle/steering.ts')
   const aeroMod = await server.ssrLoadModule('/src/engine/vehicle/aero.ts')
   const driveMod = await server.ssrLoadModule('/src/engine/vehicle/drivetrain.ts')
+  const suspMod = await server.ssrLoadModule('/src/engine/vehicle/suspension.ts')
 
   // Surface grip ordering: dry asphalt > gravel > dirt > mud > snow
   assert.ok(surface.getSurfaceProperties('asphalt').muPeak > surface.getSurfaceProperties('gravel').muPeak)
@@ -107,7 +108,36 @@ try {
   assert.equal(split2wd.rear, 1000)
   const diffBias = driveMod.distributeAxleTorque(1000, 20, 10, 0.8)
   assert.ok(diffBias.right > diffBias.left, "LSD transfers torque to slower wheel")
-  console.log("PASS: Group A-E checks")
+  // Group F: suspension spring, damping, bump stop, and anti-roll
+  const flSpec = scout.wheels[0]
+  const staticOut = suspMod.computeSpringAndBumpStop(flSpec.restLength - 0.11, flSpec)
+  assert.ok(staticOut.springForce > 3500 && staticOut.springForce < 4200)
+  assert.equal(staticOut.bumpStopForce, 0)
+  const hardHit = suspMod.computeSpringAndBumpStop(flSpec.restLength - 0.23, flSpec)
+  assert.ok(hardHit.bumpStopForce > 1000, "bump stop engages near full jounce")
+  const bump = suspMod.computeDamperForce(1.0, flSpec.bumpDamping, flSpec.reboundDamping)
+  const rebound = suspMod.computeDamperForce(-1.0, flSpec.bumpDamping, flSpec.reboundDamping)
+  assert.ok(Math.abs(rebound) > Math.abs(bump), "rebound damping exceeds bump damping")
+  const arb = suspMod.computeAntiRollForces(0.18, 0.06, true, true, 14500)
+  assert.ok(arb.left > 0 && arb.right < 0 && Math.abs(arb.left + arb.right) < 0.001)
+  const cornerHits = {
+    fl: { grounded: true, length: 0.2, contactPoint: { x: 0, y: 0, z: 0 }, contactNormal: { x: 0, y: 1, z: 0 }, surface: "asphalt" },
+    fr: { grounded: true, length: 0.2, contactPoint: { x: 0, y: 0, z: 0 }, contactNormal: { x: 0, y: 1, z: 0 }, surface: "asphalt" },
+    rl: { grounded: true, length: 0.2, contactPoint: { x: 0, y: 0, z: 0 }, contactNormal: { x: 0, y: 1, z: 0 }, surface: "asphalt" },
+    rr: { grounded: true, length: 0.2, contactPoint: { x: 0, y: 0, z: 0 }, contactNormal: { x: 0, y: 1, z: 0 }, surface: "asphalt" },
+  }
+  const solved = suspMod.solveFourCornerSuspension(
+    scout.wheels,
+    cornerHits,
+    { fl: 0.11, fr: 0.11, rl: 0.11, rr: 0.11 },
+    scout.antiRollFront,
+    scout.antiRollRear,
+    scout.massKg,
+    1 / 240,
+  )
+  const totalSupport = solved.fl.normalLoad + solved.fr.normalLoad + solved.rl.normalLoad + solved.rr.normalLoad
+  assert.ok(totalSupport > scout.massKg * 8 && totalSupport < scout.massKg * 12)
+  console.log("PASS: Group A-F checks")
 } finally {
   await server.close()
 }
