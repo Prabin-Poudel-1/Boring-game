@@ -102,3 +102,37 @@ export const SURFACE_TABLE: Record<SurfaceKind, SurfaceProperties> = {
 export function getSurfaceProperties(kind: SurfaceKind): SurfaceProperties {
   return SURFACE_TABLE[kind]
 }
+
+import { bridges, heightAt, nearestRoad, riverAt } from '../../world/region'
+
+export function classifySurfaceAt(x: number, z: number, y?: number): SurfaceKind {
+  const near = nearestRoad(x, z, 18)
+  if (near) {
+    const onBridge = bridges.some(
+      (bridge) =>
+        bridge.roadId === near.road.id &&
+        near.s >= bridge.startS - 4 &&
+        near.s <= bridge.endS + 4 &&
+        Math.abs(near.dx) <= bridge.width * 0.5 + 0.5,
+    )
+    if (onBridge) return 'bridge'
+    if (Math.abs(near.dx) <= near.road.width * 0.5 + 0.45) {
+      return near.road.kind
+    }
+    if (Math.abs(near.dx) <= near.road.width * 0.5 + 2.4) {
+      return near.road.kind === 'asphalt' ? 'gravel' : 'dirt'
+    }
+  }
+  const elevation = y ?? heightAt(x, z)
+  const river = riverAt(z)
+  if (Math.abs(x - river.x) <= river.halfWidth + 14 && elevation <= river.y + 4.5) {
+    return 'mud'
+  }
+  if (elevation > 305) return 'snow'
+  if (elevation > 210) return 'rock'
+  const hx = heightAt(x + 2, z) - heightAt(x - 2, z)
+  const hz = heightAt(x, z + 2) - heightAt(x, z - 2)
+  const slope = Math.hypot(hx, hz) / 4
+  if (slope > 0.58) return 'rock'
+  return 'grass'
+}
