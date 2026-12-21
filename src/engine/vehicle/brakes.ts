@@ -44,3 +44,20 @@ export function computeBrakeFadeFactor(brakeTempC: number, spec: VehicleSpec): n
   const excess = Math.min(1, (brakeTempC - spec.brakeFadeStartTemp) / 280)
   return Math.max(1 - spec.brakeFadeMaxLoss, 1 - excess * spec.brakeFadeMaxLoss)
 }
+
+export const AMBIENT_BRAKE_TEMP_C = 22
+
+export function stepBrakeTemperature(
+  currentTempC: number,
+  brakeTorqueNm: number,
+  wheelOmega: number,
+  vehicleSpeedMs: number,
+  dt: number,
+  spec: VehicleSpec,
+): number {
+  const powerWatts = Math.abs(brakeTorqueNm * wheelOmega)
+  const heating = powerWatts * spec.brakeHeatGain * dt * 0.015
+  const airflow = 1 + Math.abs(vehicleSpeedMs) * 0.14
+  const cooling = ((currentTempC - AMBIENT_BRAKE_TEMP_C) / 140) * spec.brakeCoolRate * airflow * dt
+  return Math.max(AMBIENT_BRAKE_TEMP_C, Math.min(620, currentTempC + heating - cooling))
+}
