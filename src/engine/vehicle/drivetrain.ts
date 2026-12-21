@@ -87,3 +87,23 @@ export function computeEngineRpm(
   const rpm = Math.min(spec.maxRpm, previousRpm + (targetRpm - previousRpm) * blend)
   return { rpm, clutch }
 }
+
+export function computeEngineTorque(
+  rpm: number,
+  throttle: number,
+  altitudeFactor: number,
+  spec: VehicleSpec,
+): number {
+  const clampedThrottle = Math.max(0, Math.min(1, throttle))
+  if (rpm >= spec.maxRpm) {
+    return -spec.engineBrakeNm * 1.15
+  }
+  const limiterScale =
+    rpm > spec.redlineRpm
+      ? Math.max(0, 1 - (rpm - spec.redlineRpm) / Math.max(1, spec.maxRpm - spec.redlineRpm))
+      : 1
+  const grossTorque = sampleTorqueCurve(spec.torqueCurve, rpm) * clampedThrottle * altitudeFactor * limiterScale
+  const rpmRatio = Math.max(0, (rpm - spec.idleRpm) / Math.max(1, spec.redlineRpm - spec.idleRpm))
+  const engineBrake = spec.engineBrakeNm * (0.28 + 0.92 * rpmRatio) * (1 - clampedThrottle)
+  return grossTorque - engineBrake
+}
