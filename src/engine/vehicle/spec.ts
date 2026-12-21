@@ -70,3 +70,12 @@ export function createWheelSpecs(
     },
   ]
 }
+
+export const TRAIL_SCOUT_SUSPENSION = {
+  frontSpringRate: 35000,
+  rearSpringRate: 32500,
+  bumpDamping: 2650,
+  reboundDamping: 4250,
+  antiRollFront: 14500,
+  antiRollRear: 10500,
+} as const
