@@ -445,40 +445,20 @@ export class VehicleController {
       const vLong = vwx * this.tempWheelFwd.x + vwy * this.tempWheelFwd.y + vwz * this.tempWheelFwd.z
       const vLat = vwx * this.tempWheelRight.x + vwy * this.tempWheelRight.y + vwz * this.tempWheelRight.z
 
-      const slipRatio = computeSlipRatio(wheel.angularVelocity, wSpec.radius, vLong)
-      const slipAngle = computeSlipAngle(vLat, vLong)
       const friction = effectiveSurfaceFriction(
         susp.normalLoad,
         surfaceProps,
         this.spec.tireLoadSensitivity,
         this.spec.tireLoadRefN,
       )
-      const rawFx = computeLongitudinalForce(
-        slipRatio,
-        susp.normalLoad,
-        friction.muPeak,
-        friction.muSlide,
-        surfaceProps,
-        this.spec.tirePacejkaLongB,
-        this.spec.tirePacejkaLongC,
-      )
-      const rawFy = computeLateralForce(
-        slipAngle,
-        susp.normalLoad,
-        friction.muPeak,
-        friction.muSlide,
-        surfaceProps,
-        this.spec.tirePacejkaLatB,
-        this.spec.tirePacejkaLatC,
-      )
       const maxTire = friction.muPeak * susp.normalLoad
-      const combined = applyFrictionEllipse(rawFx, rawFy, maxTire, maxTire * 1.04)
-      const rollingDrag = computeRollingResistance(susp.normalLoad, vLong, surfaceProps)
+      const rollingOmega = vLong / wSpec.radius
+      const initialSlip = computeSlipRatio(wheel.angularVelocity, wSpec.radius, vLong)
       const brakeRes = computeWheelBrakeTorque(
         wSpec.axle,
         activeBrake,
         input.handbrake,
-        slipRatio,
+        initialSlip,
         this.longitudinalSpeed,
         wheel.brakeTempC,
         this.spec,
@@ -494,22 +474,55 @@ export class VehicleController {
         this.spec,
       )
 
-      // Update wheel angular velocity with implicit braking clamp to prevent sign chatter.
-      const driveMinusTire = wheel.driveTorque - combined.longitudinalForce * wSpec.radius
-      let nextOmega = wheel.angularVelocity + (driveMinusTire / wSpec.inertia) * dt
-      const brakeDeltaOmega = (wheel.brakeTorque / wSpec.inertia) * dt
-      if (Math.abs(nextOmega) <= brakeDeltaOmega) {
-        nextOmega = 0
-      } else {
-        nextOmega -= Math.sign(nextOmega) * brakeDeltaOmega
+      // Quasi-static wheel-road torque balance prevents explicit-Euler slip oscillation.
+      const rollingDrag = computeRollingResistance(susp.normalLoad, vLong, surfaceProps)
+      const isBraking = activeBrake > 0.05 || (input.handbrake && wSpec.axle === "rear")
+      const brakeSign = Math.abs(vLong) > 0.08 ? Math.sign(vLong) : Math.sign(wheel.angularVelocity)
+      const demandedLongForce = isBraking && activeThrottle < 0.05
+        ? -brakeSign * (wheel.brakeTorque / wSpec.radius)
+        : (wheel.driveTorque - brakeSign * wheel.brakeTorque * 0.5) / wSpec.radius
+      // Wheel spin grows smoothly when demanded force approaches or exceeds surface grip.
+      const demandRatio = Math.max(-1.6, Math.min(1.6, demandedLongForce / Math.max(120, maxTire)))
+      const targetSlip = Math.abs(demandRatio) <= 0.85
+        ? demandRatio * surfaceProps.optimalSlipRatio * 0.72
+        : Math.sign(demandRatio) * (
+            surfaceProps.optimalSlipRatio * 0.72 +
+            (Math.abs(demandRatio) - 0.85) * 0.95
+          )
+      const targetOmega = rollingOmega + (targetSlip * Math.max(Math.abs(vLong), 1.4)) / wSpec.radius
+      const spinBlend = Math.min(1, dt * (isBraking && input.handbrake ? 22 : 18))
+      wheel.angularVelocity = Math.max(
+        -140,
+        Math.min(140, wheel.angularVelocity + (targetOmega - wheel.angularVelocity) * spinBlend),
+      )
+      if (isBraking && Math.abs(vLong) < 0.25 && input.handbrake && wSpec.axle === "rear") {
+        wheel.angularVelocity = 0
       }
-      // Keep wheel roughly coupled during low-speed rolling without artificial slip.
-      if (activeThrottle < 0.05 && activeBrake < 0.05 && !input.handbrake && Math.abs(vLong) > 0.25) {
-        const rollingOmega = vLong / wSpec.radius
-        nextOmega += (rollingOmega - nextOmega) * Math.min(1, dt * 8)
-      }
-      wheel.angularVelocity = Math.max(-140, Math.min(140, nextOmega))
       wheel.spinAngle += wheel.angularVelocity * dt
+
+      const slipRatio = computeSlipRatio(wheel.angularVelocity, wSpec.radius, vLong)
+      const slipAngle = computeSlipAngle(vLat, vLong)
+      const pacejkaFx = computeLongitudinalForce(
+        targetSlip,
+        susp.normalLoad,
+        friction.muPeak,
+        friction.muSlide,
+        surfaceProps,
+        this.spec.tirePacejkaLongB,
+        this.spec.tirePacejkaLongC,
+      )
+      // Keep demanded force continuous below peak grip; use Pacejka curve past peak.
+      const rawFx = Math.abs(demandedLongForce) <= maxTire * 0.88 ? demandedLongForce : pacejkaFx
+      const rawFy = computeLateralForce(
+        slipAngle,
+        susp.normalLoad,
+        friction.muPeak,
+        friction.muSlide,
+        surfaceProps,
+        this.spec.tirePacejkaLatB,
+        this.spec.tirePacejkaLatC,
+      )
+      const combined = applyFrictionEllipse(rawFx, rawFy, maxTire, maxTire * 1.04)
 
       // Low-speed lateral damping stops idle micro-drift on cambered roads.
       const latDamp = Math.abs(vLong) < 1.2 && Math.abs(vLat) < 0.8 ? -vLat * susp.normalLoad * 0.18 : 0
