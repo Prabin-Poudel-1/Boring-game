@@ -121,6 +121,7 @@ export interface VehicleControlInput {
   steer: number
   handbrake: boolean
   boost: boolean
+  reverse?: boolean
 }
 
 export interface SuspensionCornerState {

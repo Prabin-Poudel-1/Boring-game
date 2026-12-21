@@ -356,7 +356,7 @@ export class VehicleController {
     this.wheels.rl.steerAngle = 0
     this.wheels.rr.steerAngle = 0
 
-    const reverseIntent = input.brake > 0.1 && this.longitudinalSpeed < 0.8 && input.throttle < 0.05
+    const reverseIntent = Boolean(input.reverse) && this.longitudinalSpeed < 0.8 && input.throttle < 0.05
     const drivenAvgOmega =
       this.driveMode === "2WD"
         ? (this.wheels.rl.angularVelocity + this.wheels.rr.angularVelocity) * 0.5
@@ -366,7 +366,7 @@ export class VehicleController {
             this.wheels.rr.angularVelocity) *
           0.25
 
-    const activeThrottle = reverseIntent ? input.brake : input.throttle * (input.boost ? 1.0 : 0.84)
+    const activeThrottle = reverseIntent ? Math.max(input.brake, 0.72) : input.throttle * (input.boost ? 1.0 : 0.84)
     const activeBrake = reverseIntent ? input.throttle : input.brake
     this.gear = selectNextGear(
       this.gear,
@@ -588,7 +588,7 @@ export class VehicleController {
     const horizontalSpeed = Math.hypot(lin.x, lin.z)
     const holding =
       input.handbrake ||
-      (input.brake > 0.25 && input.throttle < 0.05 && this.gear !== "R") ||
+      (input.brake > 0.25 && input.throttle < 0.05 && !input.reverse) ||
       (input.throttle < 0.04 && input.brake < 0.04 && Math.abs(this.longitudinalSpeed) < 0.35)
     if (holding && horizontalSpeed < 0.55) {
       const damping = Math.max(0, 1 - dt * 16)

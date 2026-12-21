@@ -251,9 +251,11 @@ export class TestWorld {
 
   private mapInput(input: DriveInput): VehicleControlInput {
     const forward = Math.max(-1, Math.min(1, input.forward))
+    const wantsReverse = !input.brake && forward < 0
     return {
       throttle: input.brake ? 0 : forward > 0 ? forward : 0,
-      brake: input.brake ? 1 : forward < 0 ? -forward : 0,
+      brake: input.brake ? 1 : wantsReverse ? -forward : 0,
+      reverse: wantsReverse,
       steer: Math.max(-1, Math.min(1, input.steer)),
       handbrake: Boolean(input.handbrake),
       boost: input.boost,
