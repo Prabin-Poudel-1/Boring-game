@@ -305,7 +305,7 @@ export function heightAt(x: number, z: number, seed = DEFAULT_SEED) {
     return base
   const half = near.road.width / 2,
     d = Math.abs(near.dx)
-  const blend = 1 - ramp(half - 1, half + 10, d)
+  const blend = 1 - ramp(half + 1.6, half + 13, d)
   // Road and shoulder terrain meet exactly at the centerline and fade into the bank.
   return base + (near.y - base) * blend
 }
