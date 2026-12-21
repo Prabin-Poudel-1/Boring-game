@@ -1,0 +1,44 @@
+import type { SurfaceProperties } from './types'
+
+export function computeSlipRatio(
+  wheelOmega: number,
+  wheelRadius: number,
+  longitudinalSpeed: number,
+): number {
+  const wheelSpeed = wheelOmega * wheelRadius
+  const denom = Math.max(Math.abs(longitudinalSpeed), Math.abs(wheelSpeed), 0.75)
+  const raw = (wheelSpeed - longitudinalSpeed) / denom
+  return Math.max(-1.6, Math.min(1.6, raw))
+}
+
+export function pacejkaNormalized(
+  slip: number,
+  optimalSlip: number,
+  stiffnessB: number,
+  shapeC: number,
+  slideRatio: number,
+): number {
+  const absSlip = Math.abs(slip)
+  if (absSlip < 1e-5) return 0
+  const x = absSlip / Math.max(0.02, optimalSlip)
+  const scaledB = stiffnessB * 0.14
+  const magic = Math.sin(shapeC * Math.atan(scaledB * x - 0.15 * (scaledB * x - Math.atan(scaledB * x))))
+  const peak = Math.max(0.001, Math.sin(shapeC * Math.atan(scaledB - 0.15 * (scaledB - Math.atan(scaledB)))))
+  const normalized = x <= 1 ? magic / peak : Math.max(slideRatio, (magic / peak) * (1 - Math.min(1, (x - 1) * 0.25) * (1 - slideRatio)))
+  return Math.sign(slip) * Math.min(1.0, Math.max(0, normalized))
+}
+
+export function computeLongitudinalForce(
+  slipRatio: number,
+  normalLoad: number,
+  effectiveMuPeak: number,
+  effectiveMuSlide: number,
+  surface: SurfaceProperties,
+  stiffnessB: number,
+  shapeC: number,
+): number {
+  if (normalLoad <= 0) return 0
+  const slideRatio = Math.min(1, effectiveMuSlide / Math.max(0.01, effectiveMuPeak))
+  const norm = pacejkaNormalized(slipRatio, surface.optimalSlipRatio, stiffnessB, shapeC, slideRatio)
+  return norm * effectiveMuPeak * normalLoad
+}
