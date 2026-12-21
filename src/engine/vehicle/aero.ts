@@ -37,3 +37,13 @@ export function computeAeroForces(
     densityKgM3,
   }
 }
+
+/**
+ * Turbocharged mountain utility vehicles lose less power than naturally
+ * aspirated engines, but still experience mild high-altitude derating.
+ */
+export function altitudePowerFactor(altitudeM: number, turboCompensation = 0.45): number {
+  const rawRatio = airDensityRatio(altitudeM)
+  const compensated = rawRatio + (1 - rawRatio) * turboCompensation
+  return Math.max(0.68, Math.min(1.0, compensated))
+}
