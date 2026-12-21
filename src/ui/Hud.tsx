@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { telemetry, useGame, switchCamera, togglePanel } from '../state/game'
+import { telemetry, useGame, switchCamera, togglePanel, CAMERA_LABELS } from '../state/game'
 import { RouteMap } from './RouteMap'
 import { Icon } from './Icon'
 import { nearestRoad, settlements } from '../world/region'
@@ -64,7 +64,8 @@ export function Hud() {
   const hud = useRef<HTMLDivElement>(null)
   const diagnostics = useGame((s) => s.diagnostics),
     backend = useGame((s) => s.backend),
-    camera = useGame((s) => s.camera)
+    camera = useGame((s) => s.camera),
+    driveMode = useGame((s) => s.driveMode)
   useEffect(() => {
     const item = (id: string) => hud.current!.querySelector<HTMLElement>(`[data-read="${id}"]`)!
     const [
@@ -86,6 +87,12 @@ export function Hud() {
       memory,
       location,
       road,
+      rpmEl,
+      surfaceEl,
+      gradeEl,
+      absEl,
+      tempEl,
+      wheelGrid,
     ] = [
       'fps',
       'ms',
@@ -105,19 +112,40 @@ export function Hud() {
       'memory',
       'location',
       'road',
+      'rpm',
+      'surface',
+      'grade',
+      'abs',
+      'temp',
+      'wheelgrid',
     ].map(item)
     return telemetry.subscribe((s) => {
       fps.textContent = s.fps > 0 ? String(Math.round(s.fps)) : '—'
       ms.textContent = s.ms > 0 ? s.ms.toFixed(1) : '—'
       speed.textContent = String(Math.round(s.speed)).padStart(2, '0')
-      gear.textContent = s.reverse ? 'R' : s.speed > 0.9 ? 'D' : 'N'
+      gear.textContent = s.gear
       alt.textContent = Math.round(s.altitude).toLocaleString('en-US')
       trip.textContent = (s.distance / 1000).toFixed(2)
       const deg = ((((s.viewHeading * 180) / Math.PI) % 360) + 360) % 360
       heading.textContent = String(Math.round(deg) % 360).padStart(3, '0') + '°'
       const signed = deg > 180 ? deg - 360 : deg
       tape.style.transform = `translateX(${-signed * 2.4}px)`
-      bars.style.setProperty('--fill', Math.min(100, Math.max(4, (s.speed / 88) * 100)) + '%')
+      const rpmFill = Math.min(100, Math.max(4, (s.rpm / Math.max(1000, s.redlineRpm * 1.05)) * 100))
+      bars.style.setProperty('--fill', rpmFill + '%')
+      bars.dataset.redline = s.rpm > s.redlineRpm * 0.9 ? '1' : '0'
+      rpmEl.textContent = String(Math.round(s.rpm))
+      surfaceEl.textContent = s.surface.toUpperCase()
+      gradeEl.textContent = `${s.gradePercent >= 0 ? '+' : ''}${s.gradePercent.toFixed(0)}%`
+      absEl.hidden = !s.absActive && !s.handbrake
+      absEl.textContent = s.handbrake ? 'HOLD' : 'ABS'
+      tempEl.textContent = `${Math.round(s.brakeTempC)}°C`
+      for (const w of s.wheels) {
+        const cell = wheelGrid.querySelector<HTMLElement>(`[data-wheel="${w.id}"]`)
+        if (!cell) continue
+        cell.style.setProperty('--comp', Math.round(w.compressionRatio * 100) + '%')
+        cell.dataset.slip = w.slip > 0.85 ? 'high' : w.slip > 0.55 ? 'mid' : 'low'
+        cell.dataset.grounded = w.grounded ? '1' : '0'
+      }
       tiles.textContent = String(s.stream.activeTiles)
       calls.textContent = String(s.drawCalls)
       triangles.textContent = s.triangles.toLocaleString('en-US')
@@ -256,8 +284,26 @@ export function Hud() {
           <b data-read="speed">00</b>
           <span>KM/H</span>
         </div>
-        <div className="meter" data-read="bars">
+        <div className="meter" data-read="bars" data-redline="0">
           <i />
+        </div>
+        <div className="veh-meta">
+          <span><b data-read="rpm">850</b> RPM</span>
+          <span className="pill-alert" data-read="abs" hidden>ABS</span>
+          <span className="drive-chip">{driveMode}</span>
+        </div>
+        <div className="veh-meta muted">
+          <span data-read="surface">ASPHALT</span>
+          <span data-read="grade">+0%</span>
+          <span data-read="temp">22°C</span>
+        </div>
+        <div className="wheel-grid" data-read="wheelgrid" aria-label="Suspension and tire slip">
+          {(['fl', 'fr', 'rl', 'rr'] as const).map((id) => (
+            <div key={id} data-wheel={id} data-slip="low" data-grounded="1">
+              <i />
+              <small>{id.toUpperCase()}</small>
+            </div>
+          ))}
         </div>
         <div className="trip">
           <span>TRIP</span>
@@ -267,7 +313,7 @@ export function Hud() {
         </div>
         <button className="cam-row" title="Switch camera (C)" onClick={switchCamera}>
           <Icon name="camera" size={14} />
-          {camera === 'Follow' ? 'Follow camera' : 'Free camera'}
+          {CAMERA_LABELS[camera]}
           <kbd>C</kbd>
         </button>
       </div>
@@ -288,10 +334,13 @@ export function CommandBar() {
           <kbd>W A S D</kbd> Move
         </span>
         <span>
-          <kbd>SHIFT</kbd> Boost
+          <kbd>SPACE</kbd> Brake
         </span>
         <span>
-          <kbd>SPACE</kbd> Brake
+          <kbd>B</kbd> Handbrake
+        </span>
+        <span>
+          <kbd>G</kbd> 2WD/4WD/4L
         </span>
         <span>
           <kbd>DRAG</kbd> Look
