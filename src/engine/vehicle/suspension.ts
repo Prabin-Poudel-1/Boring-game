@@ -36,3 +36,19 @@ export function computeDamperForce(
   const clampedSpeed = Math.max(-4.5, Math.min(4.5, compressionSpeed))
   return clampedSpeed >= 0 ? clampedSpeed * bumpDamping : clampedSpeed * reboundDamping
 }
+
+export function computeAntiRollForces(
+  leftCompression: number,
+  rightCompression: number,
+  leftGrounded: boolean,
+  rightGrounded: boolean,
+  stiffness: number,
+): { left: number; right: number } {
+  if (!leftGrounded && !rightGrounded) return { left: 0, right: 0 }
+  const diff = leftCompression - rightCompression
+  const force = Math.max(-9500, Math.min(9500, diff * stiffness))
+  return {
+    left: leftGrounded ? force : 0,
+    right: rightGrounded ? -force : 0,
+  }
+}
