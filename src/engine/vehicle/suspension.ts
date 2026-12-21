@@ -58,3 +58,87 @@ export function clampNormalLoad(rawForceN: number, vehicleWeightN: number): numb
   if (!Number.isFinite(rawForceN) || rawForceN <= 0) return 0
   return Math.min(maxCornerLoad, rawForceN)
 }
+
+import type { SurfaceKind, SuspensionCornerState, Vec3Like, WheelId } from "./types"
+
+export interface SuspensionHit {
+  grounded: boolean
+  length: number
+  contactPoint: Vec3Like
+  contactNormal: Vec3Like
+  surface: SurfaceKind
+}
+
+export function solveFourCornerSuspension(
+  specs: WheelSpec[],
+  hits: Record<WheelId, SuspensionHit>,
+  prevCompressions: Record<WheelId, number>,
+  antiRollFront: number,
+  antiRollRear: number,
+  vehicleMassKg: number,
+  dt: number,
+): Record<WheelId, SuspensionCornerState> {
+  const vehicleWeightN = vehicleMassKg * 9.81
+  const springs = {} as Record<WheelId, SpringOutput>
+  const dampers = {} as Record<WheelId, number>
+  const speeds = {} as Record<WheelId, number>
+  for (const spec of specs) {
+    const hit = hits[spec.id]
+    if (!hit.grounded) {
+      springs[spec.id] = { compression: 0, compressionRatio: 0, springForce: 0, bumpStopForce: 0 }
+      dampers[spec.id] = 0
+      speeds[spec.id] = (0 - prevCompressions[spec.id]) / Math.max(1e-4, dt)
+      continue
+    }
+    const spring = computeSpringAndBumpStop(hit.length, spec)
+    const speed = (spring.compression - prevCompressions[spec.id]) / Math.max(1e-4, dt)
+    springs[spec.id] = spring
+    speeds[spec.id] = speed
+    dampers[spec.id] = computeDamperForce(speed, spec.bumpDamping, spec.reboundDamping)
+  }
+  const frontArb = computeAntiRollForces(
+    springs.fl.compression,
+    springs.fr.compression,
+    hits.fl.grounded,
+    hits.fr.grounded,
+    antiRollFront,
+  )
+  const rearArb = computeAntiRollForces(
+    springs.rl.compression,
+    springs.rr.compression,
+    hits.rl.grounded,
+    hits.rr.grounded,
+    antiRollRear,
+  )
+  const arbs: Record<WheelId, number> = {
+    fl: frontArb.left,
+    fr: frontArb.right,
+    rl: rearArb.left,
+    rr: rearArb.right,
+  }
+  const out = {} as Record<WheelId, SuspensionCornerState>
+  for (const spec of specs) {
+    const hit = hits[spec.id]
+    const spring = springs[spec.id]
+    const damperForce = dampers[spec.id]
+    const antiRollForce = arbs[spec.id]
+    const rawLoad = hit.grounded
+      ? spring.springForce + spring.bumpStopForce + damperForce + antiRollForce
+      : 0
+    out[spec.id] = {
+      grounded: hit.grounded,
+      compression: spring.compression,
+      compressionRatio: spring.compressionRatio,
+      compressionSpeed: speeds[spec.id],
+      springForce: spring.springForce,
+      damperForce,
+      antiRollForce,
+      bumpStopForce: spring.bumpStopForce,
+      normalLoad: clampNormalLoad(rawLoad, vehicleWeightN),
+      contactPoint: hit.contactPoint,
+      contactNormal: hit.contactNormal,
+      surface: hit.surface,
+    }
+  }
+  return out
+}
