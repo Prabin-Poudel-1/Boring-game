@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useGame, type Quality } from '../state/game'
+import type { DriveMode, VehiclePresetId } from '../engine/vehicle/types'
 import { Icon } from './Icon'
 import type { Simulation } from '../engine/Simulation'
 import { RouteMap } from './RouteMap'
@@ -8,10 +9,14 @@ const bindings = [
   ['S / ↓', 'Reverse or move back'],
   ['A D / ← →', 'Steer or strafe'],
   ['SHIFT', 'Accelerate'],
-  ['SPACE', 'Brake'],
+  ['SPACE', 'Service brake (ABS)'],
+  ['B', 'Handbrake (rear lock)'],
+  ['G', 'Cycle 2WD / 4WD / 4L'],
+  ['L', 'Toggle headlights'],
+  ['V', 'Recover upright'],
   ['DRAG', 'Rotate camera'],
   ['SCROLL', 'Zoom'],
-  ['C', 'Switch camera'],
+  ['C', 'Cycle camera (Chase/Vista/Hood/Wheel/Free)'],
   ['R', 'Return to road start'],
   ['H', 'Toggle diagnostics'],
   ['M', 'Open the world map'],
@@ -118,6 +123,45 @@ export function Menu({ engine }: { engine: Simulation | null }) {
                 ? 'Resolution adjusts to the measured frame time.'
                 : 'Rendering uses the selected pixel density.'}
             </p>
+            <label className="setting-label" htmlFor="vehicle-preset">
+              Vehicle setup
+            </label>
+            <select
+              id="vehicle-preset"
+              value={s.vehiclePreset}
+              onChange={(e) =>
+                useGame.setState({ vehiclePreset: e.target.value as VehiclePresetId })
+              }
+            >
+              <option value="utility">Trail Scout (Balanced 4x4)</option>
+              <option value="expedition">Mustang Hauler (Long-travel)</option>
+              <option value="rally">Annapurna Rally (Stiff gravel)</option>
+            </select>
+            <p className="desc">Changes suspension springs, damping, gear ratios, and steering.</p>
+            <label className="setting-label" htmlFor="drive-mode">
+              Drivetrain mode
+            </label>
+            <select
+              id="drive-mode"
+              value={s.driveMode}
+              onChange={(e) => useGame.setState({ driveMode: e.target.value as DriveMode })}
+            >
+              <option value="2WD">2WD (Rear-wheel drive)</option>
+              <option value="4WD">4WD (All-wheel traction)</option>
+              <option value="4L">4L (Low-range crawler)</option>
+            </select>
+            <div className="setting-row">
+              Headlights (L)
+              <button
+                role="switch"
+                aria-label="Headlights"
+                aria-checked={s.headlights}
+                className={'toggle ' + (s.headlights ? 'on' : '')}
+                onClick={() => useGame.setState({ headlights: !s.headlights })}
+              >
+                <i />
+              </button>
+            </div>
             <div className="setting-row">
               Developer diagnostics
               <button
