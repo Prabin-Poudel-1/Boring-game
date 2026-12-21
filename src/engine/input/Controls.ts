@@ -12,7 +12,16 @@ const motionKeys = new Set([
   'ShiftLeft',
   'ShiftRight',
   'Space',
+  'KeyB',
 ])
+
+export interface ControlCallbacks {
+  onReturnToRoad: () => void
+  onCycleDriveMode?: () => void
+  onRecoverVehicle?: () => void
+  onToggleLights?: () => void
+}
+
 export class Controls {
   readonly pressed = new Set<string>()
   orbitX = 0
@@ -20,7 +29,11 @@ export class Controls {
   zoom = 0
   private readonly lifetime = new AbortController()
   private pointer: number | null = null
-  constructor(canvas: HTMLCanvasElement, private readonly onReturnToRoad: () => void) {
+  private readonly callbacks: ControlCallbacks
+
+  constructor(canvas: HTMLCanvasElement, onReturnToRoad: (() => void) | ControlCallbacks) {
+    this.callbacks =
+      typeof onReturnToRoad === 'function' ? { onReturnToRoad } : onReturnToRoad
     const signal = this.lifetime.signal
     window.addEventListener(
       'keydown',
@@ -35,7 +48,7 @@ export class Controls {
         if (panel || (event.code === 'Space' && event.target instanceof HTMLButtonElement)) return
         if (event.code === 'KeyR' && !event.repeat) {
           event.preventDefault()
-          this.onReturnToRoad()
+          this.callbacks.onReturnToRoad()
           return
         }
         if (motionKeys.has(event.code)) {
@@ -46,6 +59,9 @@ export class Controls {
         if (event.code === 'KeyC') switchCamera()
         if (event.code === 'KeyM') togglePanel('map')
         if (event.code === 'KeyH') useGame.setState((s) => ({ diagnostics: !s.diagnostics }))
+        if (event.code === 'KeyG') this.callbacks.onCycleDriveMode?.()
+        if (event.code === 'KeyV') this.callbacks.onRecoverVehicle?.()
+        if (event.code === 'KeyL') this.callbacks.onToggleLights?.()
       },
       { signal },
     )
@@ -98,6 +114,9 @@ export class Controls {
   }
   get brake() {
     return this.pressed.has('Space')
+  }
+  get handbrake() {
+    return this.pressed.has('KeyB')
   }
   private has(a: string, b: string) {
     return this.pressed.has(a) || this.pressed.has(b)
