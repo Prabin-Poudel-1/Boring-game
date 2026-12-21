@@ -1,11 +1,11 @@
-import { Group, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import { Viewport } from './renderer/Viewport'
 import { TestWorld, BODY_CLEARANCE } from './physics/TestWorld'
 import { Controls } from './input/Controls'
 import { CameraRig } from './camera/CameraRig'
 import { FrameMonitor } from './performance/FrameMonitor'
 import { GameLoop } from './GameLoop'
-import { loadTestRover } from '../gameplay/vehicles/testRover'
+import { loadTestRover, type RoverVisual } from '../gameplay/vehicles/testRover'
 import { DATUM_METRES } from '../config/simulation'
 import { telemetry, useGame } from '../state/game'
 import { Soundscape } from '../systems/audio/Soundscape'
@@ -14,7 +14,7 @@ import { readCheckpoint, saveCheckpoint } from '../systems/persistence/checkpoin
 export class Simulation {
   private viewport: Viewport
   private physics?: TestWorld
-  private rover?: Group
+  private rover?: RoverVisual
   private controls: Controls
   private rig = new CameraRig()
   private monitor = new FrameMonitor()
@@ -51,7 +51,7 @@ export class Simulation {
       await this.physics.waitForSpawnTile()
       if (this.closed) return
       this.rover = await loadTestRover()
-      this.viewport.scene.add(this.rover)
+      this.viewport.scene.add(this.rover.root)
       if (this.closed) return
       useGame.setState({ backend, ready: true, error: '' })
       this.refresh(true)
@@ -92,10 +92,10 @@ export class Simulation {
       s = useGame.getState()
     this.position.lerpVectors(p.previous, p.position, alpha)
     const angle = p.previousHeading + (p.heading - p.previousHeading) * alpha
-    this.rover!.position.copy(this.position)
-    this.rover!.position.y -= BODY_CLEARANCE
+    this.rover!.root.position.copy(this.position)
+    this.rover!.root.position.y -= BODY_CLEARANCE
     const pitch = p.previousPitch + (p.pitch - p.previousPitch) * alpha
-    this.rover!.rotation.set(pitch, -angle, 0, 'YXZ')
+    this.rover!.root.rotation.set(pitch, -angle, p.roll, 'YXZ')
     this.rig.update(dt, s.camera, this.position, angle, this.controls, p, snap)
     this.viewport.resolution(this.monitor.pixelRatio(s.quality))
     this.viewport.draw(
