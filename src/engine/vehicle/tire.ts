@@ -95,3 +95,17 @@ export function applyFrictionEllipse(
     utilization: 1,
   }
 }
+
+export function effectiveSurfaceFriction(
+  normalLoad: number,
+  surface: SurfaceProperties,
+  loadSensitivity: number,
+  refLoadN: number,
+): { muPeak: number; muSlide: number } {
+  const ratio = (normalLoad - refLoadN) / Math.max(500, refLoadN)
+  const scale = Math.max(0.76, Math.min(1.16, 1 - ratio * loadSensitivity))
+  return {
+    muPeak: surface.muPeak * scale,
+    muSlide: surface.muSlide * scale,
+  }
+}
