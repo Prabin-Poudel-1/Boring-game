@@ -16,3 +16,24 @@ export function airDensityAtAltitude(altitudeM: number): number {
 export function airDensityRatio(altitudeM: number): number {
   return airDensityAtAltitude(altitudeM) / SEA_LEVEL_DENSITY
 }
+
+export interface AeroForces {
+  dragN: number
+  downforceN: number
+  densityKgM3: number
+}
+
+export function computeAeroForces(
+  speedMs: number,
+  altitudeM: number,
+  dragArea: number,
+  downforceCoeff: number,
+): AeroForces {
+  const densityKgM3 = airDensityAtAltitude(altitudeM)
+  const dynamicPressure = 0.5 * densityKgM3 * speedMs * speedMs
+  return {
+    dragN: dynamicPressure * dragArea * Math.sign(speedMs),
+    downforceN: dynamicPressure * downforceCoeff,
+    densityKgM3,
+  }
+}
