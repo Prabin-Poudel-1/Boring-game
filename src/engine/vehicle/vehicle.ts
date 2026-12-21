@@ -598,4 +598,129 @@ export class VehicleController {
       )
     }
   }
+
+  step(input: VehicleControlInput, fixedStepDt: number) {
+    this.lastInput = input
+    this.previousPosition.copy(this.position)
+    this.previousQuaternion.copy(this.quaternion)
+    this.previousHeading = this.heading
+    this.previousPitch = this.pitch
+    this.previousRoll = this.roll
+    const subDt = fixedStepDt / VEHICLE_SUBSTEPS
+    this.world.timestep = subDt
+    for (let i = 0; i < VEHICLE_SUBSTEPS; i++) {
+      this.stepSuspensionSubstep(subDt)
+      this.stepTireForces(input, DATUM_METRES + this.position.y, subDt)
+      this.applyHillHoldAndStability(input, subDt)
+      this.world.step()
+      const p = this.body.translation()
+      this.position.set(p.x, p.y, p.z)
+      this.syncBasisFromBody()
+    }
+    this.distance += Math.hypot(
+      this.position.x - this.previousPosition.x,
+      this.position.z - this.previousPosition.z,
+    )
+  }
+
+  recoverUpright(extraLift = 0.65) {
+    this.body.setTranslation(
+      { x: this.position.x, y: this.position.y + extraLift, z: this.position.z },
+      true,
+    )
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+    this.setHeadingRotation(this.heading, 0, 0)
+    this.pitch = this.previousPitch = 0
+    this.roll = this.previousRoll = 0
+    this.previousQuaternion.copy(this.quaternion)
+    this.position.y += extraLift
+    this.previousPosition.copy(this.position)
+  }
+
+  restore(pose: Partial<VehiclePoseSnapshot> & { x: number; y: number; z: number; heading: number; distance?: number }) {
+    if (pose.presetId) this.setPreset(pose.presetId)
+    if (pose.driveMode) this.driveMode = pose.driveMode
+    this.body.setTranslation({ x: pose.x, y: pose.y, z: pose.z }, true)
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+    const pitch = pose.pitch ?? 0
+    const roll = pose.roll ?? 0
+    this.setHeadingRotation(pose.heading, pitch, roll)
+    this.position.set(pose.x, pose.y, pose.z)
+    this.previousPosition.copy(this.position)
+    this.previousQuaternion.copy(this.quaternion)
+    this.heading = this.previousHeading = pose.heading
+    this.pitch = this.previousPitch = pitch
+    this.roll = this.previousRoll = roll
+    this.speed = this.longitudinalSpeed = this.lateralSpeed = 0
+    this.distance = pose.distance ?? 0
+    this.gear = "N"
+    this.rpm = this.spec.idleRpm
+    this.steerRackAngle = 0
+    for (const id of WHEEL_IDS) {
+      const wheel = this.wheels[id]
+      wheel.angularVelocity = 0
+      wheel.steerAngle = 0
+      wheel.suspension = createEmptySuspension()
+      wheel.brakeTempC = AMBIENT_BRAKE_TEMP_C
+    }
+  }
+
+  snapshot(): VehiclePoseSnapshot {
+    return {
+      x: this.position.x,
+      y: this.position.y,
+      z: this.position.z,
+      qx: this.quaternion.x,
+      qy: this.quaternion.y,
+      qz: this.quaternion.z,
+      qw: this.quaternion.w,
+      heading: this.heading,
+      pitch: this.pitch,
+      roll: this.roll,
+      speed: this.speed,
+      distance: this.distance,
+      driveMode: this.driveMode,
+      presetId: this.spec.id,
+    }
+  }
+
+  telemetry(): VehicleTelemetry {
+    const wheels = WHEEL_IDS.map((id) => this.wheels[id])
+    const maxSlip = wheels.reduce(
+      (max, w) => Math.max(max, w.tire.combinedUtilization),
+      0,
+    )
+    const grounded = wheels.filter((w) => w.suspension.grounded)
+    const averageGrip = grounded.length
+      ? grounded.reduce((sum, w) => sum + getSurfaceProperties(w.suspension.surface).muPeak, 0) / grounded.length
+      : 0
+    const maxTemp = wheels.reduce((max, w) => Math.max(max, w.brakeTempC), AMBIENT_BRAKE_TEMP_C)
+    const altitudeM = DATUM_METRES + this.position.y
+    return {
+      speedMs: this.speed,
+      speedKmh: Math.abs(this.speed) * 3.6,
+      longitudinalSpeed: this.longitudinalSpeed,
+      lateralSpeed: this.lateralSpeed,
+      rpm: this.rpm,
+      gear: this.gear,
+      driveMode: this.driveMode,
+      surface: this.primarySurface,
+      throttle: this.lastInput.throttle,
+      brake: this.lastInput.brake,
+      handbrake: this.lastInput.handbrake,
+      steerAngle: this.steerRackAngle,
+      absActive: this.absActiveAny,
+      brakeTempC: maxTemp,
+      altitudeM,
+      airDensityRatio: airDensityRatio(altitudeM),
+      pitchDeg: (this.pitch * 180) / Math.PI,
+      rollDeg: (this.roll * 180) / Math.PI,
+      gradePercent: Math.tan(this.pitch) * 100,
+      maxSlip,
+      averageGrip,
+      wheels,
+    }
+  }
 }
