@@ -144,3 +144,79 @@ export const TRAIL_SCOUT_SPEC: VehicleSpec = {
     TRAIL_SCOUT_SUSPENSION.reboundDamping,
   ),
 }
+
+export const EXPEDITION_SPEC: VehicleSpec = {
+  ...TRAIL_SCOUT_SPEC,
+  id: "expedition",
+  label: "Mustang Hauler",
+  description: "Heavier long-travel setup with softer springs and extra low-end torque.",
+  massKg: 1740,
+  antiRollFront: 12000,
+  antiRollRear: 9000,
+  maxSteerAngle: 0.56,
+  finalDrive: 4.35,
+  lowRangeRatio: 2.55,
+  rearDiffLock: 0.6,
+  torqueCurve: [
+    { rpm: 800, torqueNm: 175 },
+    { rpm: 1400, torqueNm: 265 },
+    { rpm: 2200, torqueNm: 322 },
+    { rpm: 3000, torqueNm: 330 },
+    { rpm: 3800, torqueNm: 295 },
+    { rpm: 4500, torqueNm: 242 },
+    { rpm: 5200, torqueNm: 170 },
+  ],
+  maxBrakeTorqueNm: 2780,
+  wheels: createWheelSpecs(37000, 35500, 2900, 4650).map((wheel) => ({
+    ...wheel,
+    restLength: 0.34,
+    maxJounce: 0.27,
+    maxDroop: 0.34,
+    bumpStopStart: 0.22,
+  })),
+}
+
+export const RALLY_SPEC: VehicleSpec = {
+  ...TRAIL_SCOUT_SPEC,
+  id: "rally",
+  label: "Annapurna Rally",
+  description: "Lighter, stiffer chassis with quicker steering and high-rev gravel response.",
+  massKg: 1380,
+  antiRollFront: 21000,
+  antiRollRear: 16500,
+  maxSteerAngle: 0.62,
+  steerRate: 3.7,
+  steerReturnRate: 5.2,
+  steerSpeedFalloff: 0.028,
+  counterSteerGain: 0.2,
+  redlineRpm: 5800,
+  maxRpm: 6200,
+  shiftUpRpm: 5200,
+  shiftDownRpm: 2100,
+  finalDrive: 3.9,
+  rearDiffLock: 0.5,
+  torqueCurve: [
+    { rpm: 800, torqueNm: 120 },
+    { rpm: 1800, torqueNm: 210 },
+    { rpm: 2800, torqueNm: 270 },
+    { rpm: 3800, torqueNm: 305 },
+    { rpm: 4800, torqueNm: 296 },
+    { rpm: 5600, torqueNm: 262 },
+    { rpm: 6200, torqueNm: 205 },
+  ],
+  maxBrakeTorqueNm: 2650,
+  tirePacejkaLongB: 10.2,
+  tirePacejkaLatB: 8.6,
+  aeroDownforceCoeff: 0.28,
+  wheels: createWheelSpecs(42000, 39500, 3150, 4950),
+}
+
+export const VEHICLE_PRESETS: Record<VehiclePresetId, VehicleSpec> = {
+  utility: TRAIL_SCOUT_SPEC,
+  expedition: EXPEDITION_SPEC,
+  rally: RALLY_SPEC,
+}
+
+export function getVehicleSpec(id: VehiclePresetId): VehicleSpec {
+  return VEHICLE_PRESETS[id]
+}
