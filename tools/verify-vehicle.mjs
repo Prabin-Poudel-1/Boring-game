@@ -12,6 +12,8 @@ try {
   const suspMod = await server.ssrLoadModule('/src/engine/vehicle/suspension.ts')
   const tireMod = await server.ssrLoadModule('/src/engine/vehicle/tire.ts')
   const brakeMod = await server.ssrLoadModule('/src/engine/vehicle/brakes.ts')
+  const smoothMod = await server.ssrLoadModule('/src/engine/input/smoothing.ts')
+  const effectsMod = await server.ssrLoadModule('/src/engine/vehicle/effects.ts')
 
   // Surface grip ordering: dry asphalt > gravel > dirt > mud > snow
   assert.ok(surface.getSurfaceProperties('asphalt').muPeak > surface.getSurfaceProperties('gravel').muPeak)
@@ -157,7 +159,31 @@ try {
   assert.ok(!handbrake.absActive && handbrake.torqueNm === scout.handbrakeTorqueNm)
   const hot = brakeMod.stepBrakeTemperature(100, 2500, 30, 12, 1.0, scout)
   assert.ok(hot > 100 && brakeMod.computeBrakeFadeFactor(500, scout) < 1)
-  console.log("PASS: Group A-G checks")
+  // Group I: analog input smoothing and dust emission logic
+  const smoother = new smoothMod.InputSmoother()
+  const firstStep = smoother.step({ forward: 1, steer: 1, brake: false, boost: false }, 1 / 60)
+  assert.ok(firstStep.forward > 0 && firstStep.forward < 0.3, "throttle ramps smoothly")
+  assert.ok(firstStep.steer > 0 && firstStep.steer < 0.3, "steering ramps smoothly")
+  for (let i = 0; i < 30; i++) smoother.step({ forward: 1, steer: 0, brake: false, boost: false }, 1 / 60)
+  const full = smoother.step({ forward: 1, steer: 0, brake: false, boost: false }, 1 / 60)
+  assert.equal(full.forward, 1)
+  smoother.reset()
+  assert.equal(smoother.step({ forward: 0, steer: 0, brake: false, boost: false }, 1 / 60).forward, 0)
+  const dirtDust = effectsMod.computeWheelDustEmission({
+    id: "rl", steerAngle: 0, spinAngle: 0, angularVelocity: 25,
+    suspension: { grounded: true, compression: 0.1, compressionRatio: 0.4, compressionSpeed: 0, springForce: 3000, damperForce: 0, antiRollForce: 0, bumpStopForce: 0, normalLoad: 3000, contactPoint: { x: 0, y: 0, z: 0 }, contactNormal: { x: 0, y: 1, z: 0 }, surface: "dirt" },
+    tire: { slipRatio: 0.25, slipAngle: 0.1, longitudinalForce: 1200, lateralForce: 500, rollingDrag: -100, combinedUtilization: 0.65, absActive: false },
+    driveTorque: 300, brakeTorque: 0, brakeTempC: 40,
+  }, 10)
+  assert.ok(dirtDust && dirtDust.intensity > 0.2, "gravel/dirt produces visible dust")
+  const calmAsphalt = effectsMod.computeWheelDustEmission({
+    id: "rl", steerAngle: 0, spinAngle: 0, angularVelocity: 25,
+    suspension: { grounded: true, compression: 0.1, compressionRatio: 0.4, compressionSpeed: 0, springForce: 3000, damperForce: 0, antiRollForce: 0, bumpStopForce: 0, normalLoad: 3000, contactPoint: { x: 0, y: 0, z: 0 }, contactNormal: { x: 0, y: 1, z: 0 }, surface: "asphalt" },
+    tire: { slipRatio: 0.03, slipAngle: 0.02, longitudinalForce: 400, lateralForce: 100, rollingDrag: -50, combinedUtilization: 0.2, absActive: false },
+    driveTorque: 100, brakeTorque: 0, brakeTempC: 40,
+  }, 10)
+  assert.equal(calmAsphalt, null, "calm asphalt cruise produces no dust")
+  console.log("PASS: Group A-I checks")
 } finally {
   await server.close()
 }
