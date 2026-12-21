@@ -42,3 +42,27 @@ export function computeLongitudinalForce(
   const norm = pacejkaNormalized(slipRatio, surface.optimalSlipRatio, stiffnessB, shapeC, slideRatio)
   return norm * effectiveMuPeak * normalLoad
 }
+
+export function computeSlipAngle(
+  lateralSpeed: number,
+  longitudinalSpeed: number,
+): number {
+  const denom = Math.max(0.85, Math.abs(longitudinalSpeed))
+  return Math.atan2(lateralSpeed, denom)
+}
+
+export function computeLateralForce(
+  slipAngle: number,
+  normalLoad: number,
+  effectiveMuPeak: number,
+  effectiveMuSlide: number,
+  surface: SurfaceProperties,
+  stiffnessB: number,
+  shapeC: number,
+): number {
+  if (normalLoad <= 0) return 0
+  const slideRatio = Math.min(1, effectiveMuSlide / Math.max(0.01, effectiveMuPeak))
+  // Lateral tire force opposes the lateral velocity (slip angle direction).
+  const norm = pacejkaNormalized(slipAngle, surface.optimalSlipAngle, stiffnessB, shapeC, slideRatio)
+  return -norm * effectiveMuPeak * normalLoad
+}
