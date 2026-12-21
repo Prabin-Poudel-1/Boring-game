@@ -56,8 +56,8 @@ export function stepBrakeTemperature(
   spec: VehicleSpec,
 ): number {
   const powerWatts = Math.abs(brakeTorqueNm * wheelOmega)
-  const heating = powerWatts * spec.brakeHeatGain * dt * 0.015
+  const heating = powerWatts * spec.brakeHeatGain * dt * 0.022
   const airflow = 1 + Math.abs(vehicleSpeedMs) * 0.14
-  const cooling = ((currentTempC - AMBIENT_BRAKE_TEMP_C) / 140) * spec.brakeCoolRate * airflow * dt
+  const cooling = ((currentTempC - AMBIENT_BRAKE_TEMP_C) / 360) * spec.brakeCoolRate * airflow * dt
   return Math.max(AMBIENT_BRAKE_TEMP_C, Math.min(620, currentTempC + heating - cooling))
 }
