@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Phase 2 supplies a deterministic, finite 4 × 4 km region inspired by Nepal's Kali Gandaki valley and Annapurna foothills. One world unit is one metre; X/Z span −2,048 to +2,048 m. The world is fictional and locally generated. It does not read external map data.
+Phase 3 adds a 240 Hz substepped 6-DOF vehicle simulation (`src/engine/vehicle/`) on top of the deterministic, finite 4 × 4 km region inspired by Nepal's Kali Gandaki valley and Annapurna foothills. One world unit is one metre; X/Z span −2,048 to +2,048 m. The world is fictional and locally generated. It does not read external map data.
 
 ## Module ownership
 
@@ -10,7 +10,8 @@ Phase 2 supplies a deterministic, finite 4 × 4 km region inspired by Nepal's Ka
 | --- | --- |
 | `engine/renderer` | Three.js WebGPU initialization with WebGL 2 fallback, sky, lighting, fog, shadows, resize and GPU disposal |
 | `engine/GameLoop.ts` | Animation scheduling, fixed 1/60 s simulation steps and visibility/pause handling |
-| `engine/physics` | Rapier WASM world, dynamic test vehicle, terrain and feature colliders, road-follow controls and pose snapshots |
+| `engine/physics` | Rapier WASM world, `TestWorld` adapter hosting `VehicleController`, terrain/bridge/building colliders and raycast queries |
+| `engine/vehicle` | Surface model, presets, Ackermann steering, altitude aero, drivetrain, 4-corner suspension, Pacejka tires, ABS/thermal brakes and handling scenarios |
 | `engine/input` | Keyboard, pointer and wheel events translated into sampled drive and camera commands |
 | `engine/camera` | Interpolated follow and free cameras, camera collision ray checks and terrain clearance |
 | `engine/performance` | Frame timing and adaptive render scale |
@@ -31,7 +32,7 @@ Terrain uses 256 m square tiles on a 16 × 16 grid. The immediate 3 × 3 neighbo
 
 Two module workers build tile arrays. Requests are prioritized by distance, outdated queued work is discarded, and a worker failure falls back to time-sliced main-thread generation. TileManager owns each visual group and Rapier trimesh collider and releases both on unload. LOD transitions may briefly allow up to 16 extra resident/in-flight tiles. The target is 81 resident tiles, with at most 97 during a transition. A 4 km region bounds the stream; this is not an unbounded world streamer.
 
-Instance meshes are used for repeated vegetation and house details. Road and bridge meshes use segment data derived from the same route graph as vehicle pitch. Roads are not a separate drivable vehicle physics implementation: the Phase 2 test vehicle follows a simple kinematic speed/steer target while Rapier handles gravity and contacts. This keeps terrain and bridge collision testable before Phase 3 tire/suspension work.
+Instance meshes are used for repeated vegetation and house details. Road and bridge meshes use segment data derived from the same route graph as vehicle pitch. The vehicle runs on a dynamic Rapier rigid body with four raycast suspension corners and Pacejka-style tire forces interacting directly with streamed terrain trimeshes and bridge deck colliders. Road shoulder terrain uses `ramp(half + 1.6, half + 13, d)` so diagonal canyon roads retain a full drivable lane width.
 
 ## Performance accounting
 
