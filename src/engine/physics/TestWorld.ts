@@ -252,7 +252,7 @@ export class TestWorld {
   private mapInput(input: DriveInput): VehicleControlInput {
     const forward = Math.max(-1, Math.min(1, input.forward))
     return {
-      throttle: forward > 0 ? forward : 0,
+      throttle: input.brake ? 0 : forward > 0 ? forward : 0,
       brake: input.brake ? 1 : forward < 0 ? -forward : 0,
       steer: Math.max(-1, Math.min(1, input.steer)),
       handbrake: Boolean(input.handbrake),
