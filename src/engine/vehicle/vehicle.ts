@@ -564,4 +564,38 @@ export class VehicleController {
       true,
     )
   }
+
+  private applyHillHoldAndStability(input: VehicleControlInput, dt: number) {
+    const groundedCount = WHEEL_IDS.reduce(
+      (count, id) => count + (this.wheels[id].suspension.grounded ? 1 : 0),
+      0,
+    )
+    if (groundedCount < 2) return
+    const lin = this.body.linvel()
+    const horizontalSpeed = Math.hypot(lin.x, lin.z)
+    const holding =
+      input.handbrake ||
+      (input.brake > 0.25 && input.throttle < 0.05 && this.gear !== "R") ||
+      (input.throttle < 0.04 && input.brake < 0.04 && Math.abs(this.longitudinalSpeed) < 0.35)
+    if (holding && horizontalSpeed < 0.55) {
+      const damping = Math.max(0, 1 - dt * 16)
+      this.body.setLinvel({ x: lin.x * damping, y: lin.y, z: lin.z * damping }, true)
+      const ang = this.body.angvel()
+      this.body.setAngvel({ x: ang.x * 0.88, y: ang.y * 0.82, z: ang.z * 0.88 }, true)
+      for (const id of WHEEL_IDS) this.wheels[id].angularVelocity *= damping
+    }
+    // Gentle anti-rollover guard keeps high-CG utility body fun and recoverable on ledges.
+    const tilt = Math.hypot(this.roll, this.pitch * 0.7)
+    if (tilt > 0.92) {
+      const strength = Math.min(1, (tilt - 0.92) * 3.5) * this.spec.massKg * 14 * dt
+      this.body.applyTorqueImpulse(
+        {
+          x: (this.tempForward.z * -this.roll - this.tempRight.x * this.pitch) * strength * 0.3,
+          y: 0,
+          z: (this.tempForward.x * this.roll - this.tempRight.z * this.pitch) * strength * 0.3,
+        },
+        true,
+      )
+    }
+  }
 }
