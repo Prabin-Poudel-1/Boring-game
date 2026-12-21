@@ -27,3 +27,12 @@ export function computeSpringAndBumpStop(
     bumpStopForce,
   }
 }
+
+export function computeDamperForce(
+  compressionSpeed: number,
+  bumpDamping: number,
+  reboundDamping: number,
+): number {
+  const clampedSpeed = Math.max(-4.5, Math.min(4.5, compressionSpeed))
+  return clampedSpeed >= 0 ? clampedSpeed * bumpDamping : clampedSpeed * reboundDamping
+}
