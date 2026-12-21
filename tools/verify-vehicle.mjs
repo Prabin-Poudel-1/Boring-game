@@ -8,6 +8,7 @@ try {
   const specMod = await server.ssrLoadModule('/src/engine/vehicle/spec.ts')
   const steerMod = await server.ssrLoadModule('/src/engine/vehicle/steering.ts')
   const aeroMod = await server.ssrLoadModule('/src/engine/vehicle/aero.ts')
+  const driveMod = await server.ssrLoadModule('/src/engine/vehicle/drivetrain.ts')
 
   // Surface grip ordering: dry asphalt > gravel > dirt > mud > snow
   assert.ok(surface.getSurfaceProperties('asphalt').muPeak > surface.getSurfaceProperties('gravel').muPeak)
@@ -89,7 +90,24 @@ try {
   assert.ok(Math.abs(aeroFast.dragN / aeroSlow.dragN - 4) < 0.01, "drag scales with speed squared")
   assert.ok(aeroMod.computeAeroForces(-10, 2860, 1.05, 0.12).dragN < 0)
   assert.ok(aeroMod.altitudePowerFactor(2860) < 1 && aeroMod.altitudePowerFactor(2860) > 0.8)
-  console.log("PASS: Group A-D checks")
+  // Group E: drivetrain, gearbox, engine braking, and differentials
+  const scout = specMod.TRAIL_SCOUT_SPEC
+  assert.ok(driveMod.sampleTorqueCurve(scout.torqueCurve, 3000) > driveMod.sampleTorqueCurve(scout.torqueCurve, 1000))
+  const rHigh = driveMod.effectiveGearRatio("1", "4WD", scout)
+  const rLow = driveMod.effectiveGearRatio("1", "4L", scout)
+  assert.ok(Math.abs(rLow / rHigh - scout.lowRangeRatio) < 0.001, "4L multiplies torque ratio")
+  assert.ok(driveMod.effectiveGearRatio("R", "4WD", scout) < 0)
+  assert.equal(driveMod.selectNextGear("1", 4500, 8, 0.9, false, false, scout), "2")
+  assert.equal(driveMod.selectNextGear("3", 1200, 7, 0.3, false, false, scout), "2")
+  assert.equal(driveMod.selectNextGear("1", 900, 0.1, 0, true, false, scout), "R")
+  assert.ok(driveMod.computeEngineTorque(3600, 0, 1, scout) < 0, "lift-off produces engine braking")
+  assert.ok(driveMod.computeEngineTorque(5300, 1, 1, scout) < 0, "rev limiter cuts torque")
+  const split2wd = driveMod.splitTorqueByDriveMode(1000, "2WD", 0.5)
+  assert.equal(split2wd.front, 0)
+  assert.equal(split2wd.rear, 1000)
+  const diffBias = driveMod.distributeAxleTorque(1000, 20, 10, 0.8)
+  assert.ok(diffBias.right > diffBias.left, "LSD transfers torque to slower wheel")
+  console.log("PASS: Group A-E checks")
 } finally {
   await server.close()
 }
