@@ -1,25 +1,33 @@
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { Viewport } from './renderer/Viewport'
 import { TestWorld, BODY_CLEARANCE } from './physics/TestWorld'
 import { Controls } from './input/Controls'
+import { InputSmoother } from './input/smoothing'
 import { CameraRig } from './camera/CameraRig'
 import { FrameMonitor } from './performance/FrameMonitor'
 import { GameLoop } from './GameLoop'
 import { loadTestRover, type RoverVisual } from '../gameplay/vehicles/testRover'
+import { DustParticles } from '../gameplay/vehicles/dust'
+import { interpolateVehiclePose } from './vehicle/pose'
 import { DATUM_METRES } from '../config/simulation'
 import { telemetry, useGame } from '../state/game'
 import { Soundscape } from '../systems/audio/Soundscape'
 import { readCheckpoint, saveCheckpoint } from '../systems/persistence/checkpoint'
+import { nearestRoad, roads, sampleRoad } from '../world/region'
+import type { VehiclePresetId } from './vehicle/types'
 
 export class Simulation {
   private viewport: Viewport
   private physics?: TestWorld
   private rover?: RoverVisual
+  private dust?: DustParticles
   private controls: Controls
+  private smoother = new InputSmoother()
   private rig = new CameraRig()
   private monitor = new FrameMonitor()
   private sound = new Soundscape()
   private position = new Vector3()
+  private quaternion = new Quaternion()
   private loop: GameLoop
   private initializing = false
   private closed = false
@@ -33,31 +41,52 @@ export class Simulation {
   private benchmarkMaxCalls = 0
   private benchmarkMaxMemory = 0
   private benchmarkStartDistance = 0
+
   constructor(canvas: HTMLCanvasElement) {
     this.viewport = new Viewport(canvas)
-    this.controls = new Controls(canvas, () => this.returnToRoad())
+    this.controls = new Controls(canvas, {
+      onReturnToRoad: () => this.returnToRoad(),
+      onCycleDriveMode: () => this.cycleDriveMode(),
+      onRecoverVehicle: () => this.recoverVehicle(),
+      onToggleLights: () => this.toggleHeadlights(),
+    })
     this.loop = new GameLoop(
       () => this.step(),
       (dt, alpha, wall) => this.frame(dt, alpha, wall),
     )
   }
+
   async init() {
     this.initializing = true
     try {
       const backend = await this.viewport.init(this.rig.camera)
       if (this.closed) return
-      this.physics = await TestWorld.create(this.viewport.scene)
+      const preset = useGame.getState().vehiclePreset
+      this.physics = await TestWorld.create(this.viewport.scene, undefined, preset)
       if (this.closed) return
       await this.physics.waitForSpawnTile()
       if (this.closed) return
       this.rover = await loadTestRover()
+      this.rover.setHeadlights(useGame.getState().headlights)
       this.viewport.scene.add(this.rover.root)
+      this.dust = new DustParticles(this.viewport.scene)
       if (this.closed) return
-      useGame.setState({ backend, ready: true, error: '' })
+      useGame.setState({
+        backend,
+        ready: true,
+        error: '',
+        driveMode: this.physics.driveMode,
+        vehiclePreset: this.physics.presetId,
+      })
       this.refresh(true)
       this.unsubscribe = useGame.subscribe((s, p) => {
         if (s.panel !== p.panel) this.syncLoop()
         if (s.quality !== p.quality) this.refresh(false)
+        if (s.headlights !== p.headlights) this.rover?.setHeadlights(s.headlights)
+        if (s.vehiclePreset !== p.vehiclePreset) this.setVehiclePreset(s.vehiclePreset)
+        if (s.driveMode !== p.driveMode && this.physics?.driveMode !== s.driveMode) {
+          this.physics?.setDriveMode(s.driveMode)
+        }
       })
       document.addEventListener('visibilitychange', this.syncLoop)
       this.syncLoop()
@@ -66,8 +95,10 @@ export class Simulation {
       if (this.closed) this.releaseScene()
     }
   }
+
   private syncLoop = () => {
     this.controls.clear()
+    this.smoother.reset()
     this.monitor.reset()
     if (useGame.getState().panel || document.hidden) {
       this.loop.stop()
@@ -76,31 +107,69 @@ export class Simulation {
       this.loop.start()
     }
   }
+
+  private benchmarkInput() {
+    const p = this.physics!
+    const road = roads[0]
+    const near = nearestRoad(p.position.x, p.position.z, 40)
+    const target = sampleRoad(road, Math.min(road.length, (near?.s ?? 0) + 14))
+    const targetHeading = Math.atan2(target.x - p.position.x, -(target.z - p.position.z))
+    const error = Math.atan2(Math.sin(targetHeading - p.heading), Math.cos(targetHeading - p.heading))
+    const sharpTurn = Math.abs(error) > 0.35 && Math.abs(p.speed) > 10
+    return {
+      forward: sharpTurn ? 0 : 1,
+      steer: Math.max(-1, Math.min(1, error * 2.1)),
+      boost: !sharpTurn,
+      brake: sharpTurn,
+      handbrake: false,
+    }
+  }
+
   private step() {
     const free = useGame.getState().camera === 'Free'
     this.physics?.setFreeCamera(free)
-    this.physics?.step(
-      free
-        ? undefined
-        : this.benchmark && this.benchmarkElapsed < 60
-          ? { forward: 1, steer: 0, boost: true, brake: false }
-          : this.controls,
+    if (free) {
+      this.physics?.step(undefined)
+      return
+    }
+    if (this.benchmark && this.benchmarkElapsed < 60) {
+      this.physics?.step(this.benchmarkInput())
+      return
+    }
+    const smoothed = this.smoother.step(
+      {
+        forward: this.controls.forward,
+        steer: this.controls.steer,
+        brake: this.controls.brake,
+        handbrake: this.controls.handbrake,
+        boost: this.controls.boost,
+      },
+      1 / 60,
     )
+    this.physics?.step({
+      forward: smoothed.forward,
+      steer: smoothed.steer,
+      boost: smoothed.boost,
+      brake: smoothed.brake > 0.15,
+      handbrake: smoothed.handbrake,
+    })
   }
+
   private render(dt: number, alpha: number, snap: boolean) {
     const p = this.physics!,
       s = useGame.getState()
-    this.position.lerpVectors(p.previous, p.position, alpha)
-    const angle = p.previousHeading + (p.heading - p.previousHeading) * alpha
-    this.rover!.root.position.copy(this.position)
+    const interp = interpolateVehiclePose(p.vehicle, alpha, this.position, this.quaternion)
+    this.rover!.root.position.copy(interp.position)
+    this.rover!.root.quaternion.copy(interp.quaternion)
     this.rover!.root.position.y -= BODY_CLEARANCE
-    const pitch = p.previousPitch + (p.pitch - p.previousPitch) * alpha
-    this.rover!.root.rotation.set(pitch, -angle, p.roll, 'YXZ')
-    this.rig.update(dt, s.camera, this.position, angle, this.controls, p, snap)
+    const vTel = p.vehicleTelemetry()
+    this.rover!.update(vTel)
+    this.dust?.update(vTel, dt)
+    this.rig.update(dt, s.camera, interp.position, interp.heading, this.controls, p, snap)
     this.viewport.resolution(this.monitor.pixelRatio(s.quality))
     this.viewport.draw(
       this.rig.camera,
-      s.camera === 'Follow' ? this.position : this.rig.camera.position,
+      s.camera === 'Free' ? this.rig.camera.position : interp.position,
     )
     p.updateExploration(
       s.camera === 'Free' ? this.rig.camera.position.x : p.position.x,
@@ -108,14 +177,35 @@ export class Simulation {
       dt,
     )
   }
+
   private sample() {
     const p = this.physics!,
+      vTel = p.vehicleTelemetry(),
       eye = useGame.getState().camera === 'Free' ? this.rig.camera.position : p.position
     telemetry.publish({
       fps: this.monitor.fps,
       ms: this.monitor.ms,
-      speed: Math.abs(p.speed) * 3.6,
-      reverse: p.speed < -0.3,
+      speed: vTel.speedKmh,
+      reverse: vTel.gear === 'R' || vTel.speedMs < -0.3,
+      gear: vTel.gear,
+      rpm: vTel.rpm,
+      redlineRpm: p.vehicle.currentSpec.redlineRpm,
+      driveMode: vTel.driveMode,
+      surface: vTel.surface,
+      absActive: vTel.absActive,
+      handbrake: vTel.handbrake,
+      brakeTempC: vTel.brakeTempC,
+      pitchDeg: vTel.pitchDeg,
+      rollDeg: vTel.rollDeg,
+      gradePercent: vTel.gradePercent,
+      grip: vTel.averageGrip,
+      wheels: vTel.wheels.map((w) => ({
+        id: w.id,
+        compressionRatio: w.suspension.compressionRatio,
+        slip: w.tire.combinedUtilization,
+        grounded: w.suspension.grounded,
+        absActive: w.tire.absActive,
+      })),
       x: eye.x,
       z: eye.z,
       altitude: DATUM_METRES + eye.y,
@@ -127,6 +217,7 @@ export class Simulation {
       triangles: this.viewport.renderer.info.render.triangles,
     })
   }
+
   private frame(dt: number, alpha: number, wall: number) {
     this.render(dt, alpha, false)
     if (this.benchmark && this.benchmarkElapsed < 60) {
@@ -145,9 +236,21 @@ export class Simulation {
     }
     if (this.monitor.sample(wall)) {
       this.sample()
-      this.sound.update(this.physics!.speed, useGame.getState().audio)
+      const vTel = this.physics!.vehicleTelemetry()
+      this.sound.update(
+        {
+          speed: vTel.speedMs,
+          rpm: vTel.rpm,
+          throttle: vTel.throttle,
+          slip: vTel.maxSlip,
+          surface: vTel.surface,
+          absActive: vTel.absActive,
+        },
+        useGame.getState().audio,
+      )
     }
   }
+
   private finishBenchmark(distance: number) {
     const frames = [...this.benchmarkFrames].sort((a, b) => a - b),
       p95 = frames[Math.ceil(frames.length * 0.95) - 1] ?? 0,
@@ -164,10 +267,36 @@ export class Simulation {
     ].join('\n')
     output.hidden = false
   }
+
   private refresh(snap: boolean) {
     this.render(1 / 60, 1, snap)
     this.sample()
   }
+
+  cycleDriveMode() {
+    if (!this.physics) return
+    const next = this.physics.cycleDriveMode()
+    useGame.setState({ driveMode: next })
+    this.sample()
+  }
+
+  recoverVehicle() {
+    if (!this.physics) return
+    this.physics.recoverVehicle()
+    this.dust?.clear()
+    this.refresh(true)
+  }
+
+  toggleHeadlights() {
+    useGame.setState((s) => ({ headlights: !s.headlights }))
+  }
+
+  setVehiclePreset(presetId: VehiclePresetId) {
+    if (!this.physics) return
+    this.physics.setPreset(presetId)
+    this.sample()
+  }
+
   async toggleSound() {
     const request = ++this.soundRequest,
       enabled = !useGame.getState().audio
@@ -175,14 +304,25 @@ export class Simulation {
       if (enabled) await this.sound.enable()
       if (this.closed || request !== this.soundRequest) return
       useGame.setState({ audio: enabled })
+      const vTel = this.physics?.vehicleTelemetry()
       this.sound.update(
-        this.physics?.speed ?? 0,
+        vTel
+          ? {
+              speed: vTel.speedMs,
+              rpm: vTel.rpm,
+              throttle: vTel.throttle,
+              slip: vTel.maxSlip,
+              surface: vTel.surface,
+              absActive: vTel.absActive,
+            }
+          : 0,
         enabled && !useGame.getState().panel && !document.hidden,
       )
     } catch {
       useGame.setState({ panel: 'settings', saveMessage: 'Audio is unavailable in this browser.' })
     }
   }
+
   async checkpoint(action: 'save' | 'load') {
     if (!this.physics || useGame.getState().restoring) return
     useGame.setState({ restoring: true, saveMessage: '' })
@@ -195,8 +335,13 @@ export class Simulation {
         if (this.closed) return
         if (pose) {
           this.physics.restore(pose)
+          useGame.setState({
+            driveMode: this.physics.driveMode,
+            vehiclePreset: this.physics.presetId,
+            panel: null,
+          })
+          this.dust?.clear()
           this.refresh(true)
-          useGame.setState({ panel: null })
         } else useGame.setState({ saveMessage: 'No checkpoint saved on this device.' })
       }
     } catch {
@@ -205,16 +350,22 @@ export class Simulation {
       useGame.setState({ restoring: false })
     }
   }
+
   returnToRoad() {
     if (!this.physics) return
     this.physics.resetToSpawn()
+    this.dust?.clear()
     useGame.setState({ camera: 'Follow', panel: null })
     this.refresh(true)
   }
+
   private releaseScene() {
+    this.dust?.dispose()
+    this.rover?.dispose()
     this.physics?.dispose()
     this.viewport.dispose()
   }
+
   dispose() {
     if (this.closed) return
     this.closed = true

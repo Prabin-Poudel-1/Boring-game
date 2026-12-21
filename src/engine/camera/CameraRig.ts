@@ -3,13 +3,14 @@ import { heightAt, WORLD_BOUNDS } from '../../world/region'
 import type { CameraMode } from '../../state/game'
 import type { Controls } from '../input/Controls'
 import type { TestWorld } from '../physics/TestWorld'
+import { CAMERA_PRESETS } from './modes'
 
 export class CameraRig {
   readonly camera = new PerspectiveCamera(56, 1, 0.12, 3600)
   private mode: CameraMode = 'Follow'
-  private yaw = -0.2
-  private pitch = 0.28
-  private distance = 8.9
+  private yaw = -0.18
+  private pitch = 0.27
+  private distance = 8.6
   private freeYaw = 0
   private freePitch = 0
   private freeFov = 56
@@ -17,7 +18,11 @@ export class CameraRig {
   private desired = new Vector3()
   private direction = new Vector3()
   private eye = new Vector3()
+  private forward = new Vector3()
+  private right = new Vector3()
+  private up = new Vector3()
   viewHeading = 0
+
   update(
     dt: number,
     mode: CameraMode,
@@ -30,20 +35,41 @@ export class CameraRig {
     if (mode !== this.mode) {
       this.camera.getWorldDirection(this.direction)
       this.freeYaw = Math.atan2(this.direction.x, -this.direction.z)
-      this.freePitch = Math.asin(this.direction.y)
+      this.freePitch = Math.asin(Math.max(-1, Math.min(1, this.direction.y)))
       this.mode = mode
-      this.camera.fov = mode === 'Follow' ? 56 : this.freeFov
+      if (mode === 'Free') {
+        this.camera.fov = this.freeFov
+      } else {
+        const preset = CAMERA_PRESETS[mode]
+        this.pitch = preset.pitch
+        this.distance = preset.distance
+        this.yaw = mode === 'Wheel' ? Math.PI * 0.52 : -0.18
+        this.camera.fov = preset.fov
+      }
       this.camera.updateProjectionMatrix()
     }
     const blend = snap ? 1 : 1 - Math.exp(-dt * 9)
     const { minX, maxX, minZ, maxZ } = WORLD_BOUNDS
-    if (mode === 'Follow') {
+    const speedAbs = Math.abs(physics.speed)
+
+    if (mode === 'Follow' || mode === 'ChaseFar') {
+      const preset = CAMERA_PRESETS[mode]
       this.yaw -= input.orbitX * 0.005
-      this.pitch = MathUtils.clamp(this.pitch + input.orbitY * 0.004, -0.1, 1.15)
-      this.distance = MathUtils.clamp(this.distance + input.zoom * 0.6, 3, 19)
-      const angle = heading + this.yaw
+      this.pitch = MathUtils.clamp(this.pitch + input.orbitY * 0.004, -0.08, 1.15)
+      this.distance = MathUtils.clamp(
+        this.distance + input.zoom * 0.65,
+        preset.minDistance,
+        preset.maxDistance,
+      )
+      const targetFov = MathUtils.clamp(preset.fov + speedAbs * preset.speedFovGain, preset.fov, 72)
+      if (Math.abs(targetFov - this.camera.fov) > 0.05) {
+        this.camera.fov = MathUtils.lerp(this.camera.fov, targetFov, blend)
+        this.camera.updateProjectionMatrix()
+      }
+      const turnLead = MathUtils.clamp(input.steer * 0.16 * Math.min(1, speedAbs / 12), -0.18, 0.18)
+      const angle = heading + this.yaw - turnLead
       this.focus.copy(position)
-      this.focus.y += 0.9
+      this.focus.y += preset.focusHeight
       this.direction.set(
         -Math.sin(angle) * Math.cos(this.pitch),
         Math.sin(this.pitch),
@@ -56,7 +82,6 @@ export class CameraRig {
           physics.cameraDistance(this.focus, this.direction, this.distance),
         )
       this.camera.position.lerp(this.desired, blend)
-      // Recheck the interpolated segment as the camera swings around slopes.
       this.direction.subVectors(this.camera.position, this.focus)
       const length = this.direction.length()
       if (length > 0.001) {
@@ -74,9 +99,61 @@ export class CameraRig {
       )
       this.desired
         .copy(this.focus)
-        .addScaledVector(this.direction.set(Math.sin(angle), 0, -Math.cos(angle)), 2.8)
-      this.desired.y += 0.75
+        .addScaledVector(this.direction.set(Math.sin(angle), 0, -Math.cos(angle)), preset.lookAhead)
+      this.desired.y += 0.65
       this.eye.lerp(this.desired, blend)
+      this.camera.lookAt(this.eye)
+    } else if (mode === 'Hood') {
+      const preset = CAMERA_PRESETS.Hood
+      const targetFov = MathUtils.clamp(preset.fov + speedAbs * preset.speedFovGain, preset.fov, 76)
+      if (Math.abs(targetFov - this.camera.fov) > 0.05) {
+        this.camera.fov = MathUtils.lerp(this.camera.fov, targetFov, blend)
+        this.camera.updateProjectionMatrix()
+      }
+      this.forward.set(0, 0, -1).applyQuaternion(physics.quaternion)
+      this.right.set(1, 0, 0).applyQuaternion(physics.quaternion)
+      this.up.set(0, 1, 0).applyQuaternion(physics.quaternion)
+      const headBob = Math.sin(physics.distance * 1.4) * Math.min(0.015, speedAbs * 0.0012)
+      this.desired
+        .copy(position)
+        .addScaledVector(this.forward, 0.35)
+        .addScaledVector(this.right, -0.32)
+        .addScaledVector(this.up, preset.focusHeight + headBob)
+      this.camera.position.copy(this.desired)
+      this.eye.copy(this.desired).addScaledVector(this.forward, preset.lookAhead)
+      this.eye.y -= 1.0
+      this.camera.lookAt(this.eye)
+    } else if (mode === 'Wheel') {
+      const preset = CAMERA_PRESETS.Wheel
+      this.yaw -= input.orbitX * 0.004
+      this.pitch = MathUtils.clamp(this.pitch + input.orbitY * 0.003, -0.05, 0.65)
+      this.distance = MathUtils.clamp(
+        this.distance + input.zoom * 0.3,
+        preset.minDistance,
+        preset.maxDistance,
+      )
+      this.forward.set(0, 0, -1).applyQuaternion(physics.quaternion)
+      this.right.set(1, 0, 0).applyQuaternion(physics.quaternion)
+      this.focus
+        .copy(position)
+        .addScaledVector(this.forward, 0.85)
+        .addScaledVector(this.right, -0.82)
+      this.focus.y -= 0.15
+      const angle = heading + this.yaw
+      this.direction.set(
+        -Math.sin(angle) * Math.cos(this.pitch),
+        Math.sin(this.pitch),
+        Math.cos(angle) * Math.cos(this.pitch),
+      )
+      this.desired
+        .copy(this.focus)
+        .addScaledVector(this.direction, physics.cameraDistance(this.focus, this.direction, this.distance))
+      this.camera.position.lerp(this.desired, blend)
+      this.camera.position.y = Math.max(
+        heightAt(this.camera.position.x, this.camera.position.z) + 0.28,
+        this.camera.position.y,
+      )
+      this.eye.copy(this.focus).addScaledVector(this.forward, 0.35)
       this.camera.lookAt(this.eye)
     } else {
       this.freeYaw += input.orbitX * 0.004

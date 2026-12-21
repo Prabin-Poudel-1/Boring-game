@@ -1,8 +1,20 @@
 import { create } from 'zustand'
+import type { DriveMode, GearState, SurfaceKind, VehiclePresetId } from '../engine/vehicle/types'
 
 export type Panel = 'pause' | 'settings' | 'controls' | 'map'
-export type CameraMode = 'Follow' | 'Free'
+export type CameraMode = 'Follow' | 'ChaseFar' | 'Hood' | 'Wheel' | 'Free'
 export type Quality = 'Adaptive' | 'High' | 'Balanced' | 'Low'
+
+export const CAMERA_MODES: CameraMode[] = ['Follow', 'ChaseFar', 'Hood', 'Wheel', 'Free']
+
+export const CAMERA_LABELS: Record<CameraMode, string> = {
+  Follow: 'Chase camera',
+  ChaseFar: 'Vista chase',
+  Hood: 'Hood view',
+  Wheel: 'Wheel view',
+  Free: 'Free camera',
+}
+
 export const useGame = create(() => ({
   ready: false,
   error: '',
@@ -12,21 +24,51 @@ export const useGame = create(() => ({
   diagnostics: true,
   quality: 'Adaptive' as Quality,
   audio: false,
+  headlights: false,
+  driveMode: '4WD' as DriveMode,
+  vehiclePreset: 'utility' as VehiclePresetId,
   saveMessage: '',
   restoring: false,
 }))
+
 export function togglePanel(panel: Panel) {
   useGame.setState((s) => ({ panel: s.panel === panel ? null : panel, saveMessage: '' }))
 }
+
 export function switchCamera() {
-  useGame.setState((s) => ({ camera: s.camera === 'Follow' ? 'Free' : 'Follow' }))
+  useGame.setState((s) => {
+    const idx = CAMERA_MODES.indexOf(s.camera)
+    return { camera: CAMERA_MODES[(idx + 1) % CAMERA_MODES.length] }
+  })
 }
+
+export interface WheelReadout {
+  id: 'fl' | 'fr' | 'rl' | 'rr'
+  compressionRatio: number
+  slip: number
+  grounded: boolean
+  absActive: boolean
+}
+
 // Sampled UI telemetry, independent of React and the authoritative simulation.
 export interface Readout {
   fps: number
   ms: number
   speed: number
   reverse: boolean
+  gear: GearState
+  rpm: number
+  redlineRpm: number
+  driveMode: DriveMode
+  surface: SurfaceKind
+  absActive: boolean
+  handbrake: boolean
+  brakeTempC: number
+  pitchDeg: number
+  rollDeg: number
+  gradePercent: number
+  grip: number
+  wheels: WheelReadout[]
   x: number
   z: number
   altitude: number
