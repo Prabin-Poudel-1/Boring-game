@@ -114,3 +114,90 @@ export interface VehicleSpec {
   tirePacejkaLatC: number
   wheels: WheelSpec[]
 }
+
+export interface VehicleControlInput {
+  throttle: number
+  brake: number
+  steer: number
+  handbrake: boolean
+  boost: boolean
+}
+
+export interface SuspensionCornerState {
+  grounded: boolean
+  compression: number
+  compressionRatio: number
+  compressionSpeed: number
+  springForce: number
+  damperForce: number
+  antiRollForce: number
+  bumpStopForce: number
+  normalLoad: number
+  contactPoint: Vec3Like
+  contactNormal: Vec3Like
+  surface: SurfaceKind
+}
+
+export interface TireForceState {
+  slipRatio: number
+  slipAngle: number
+  longitudinalForce: number
+  lateralForce: number
+  rollingDrag: number
+  combinedUtilization: number
+  absActive: boolean
+}
+
+export interface WheelRuntimeState {
+  id: WheelId
+  steerAngle: number
+  spinAngle: number
+  angularVelocity: number
+  suspension: SuspensionCornerState
+  tire: TireForceState
+  driveTorque: number
+  brakeTorque: number
+  brakeTempC: number
+}
+
+export interface VehiclePoseSnapshot {
+  x: number
+  y: number
+  z: number
+  qx: number
+  qy: number
+  qz: number
+  qw: number
+  heading: number
+  pitch: number
+  roll: number
+  speed: number
+  distance: number
+  driveMode: DriveMode
+  presetId: VehiclePresetId
+}
+
+export interface VehicleTelemetry {
+  speedMs: number
+  speedKmh: number
+  longitudinalSpeed: number
+  lateralSpeed: number
+  rpm: number
+  gear: GearState
+  driveMode: DriveMode
+  surface: SurfaceKind
+  throttle: number
+  brake: number
+  handbrake: boolean
+  steerAngle: number
+  absActive: boolean
+  brakeTempC: number
+  altitudeM: number
+  airDensityRatio: number
+  pitchDeg: number
+  rollDeg: number
+  gradePercent: number
+  maxSlip: number
+  averageGrip: number
+  wheels: WheelRuntimeState[]
+}
