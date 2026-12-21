@@ -127,3 +127,40 @@ export function splitTorqueByDriveMode(
     rear: totalWheelTorqueNm * (1 - frontShare),
   }
 }
+
+export function distributeAxleTorque(
+  axleTorqueNm: number,
+  leftOmega: number,
+  rightOmega: number,
+  lockStrength: number,
+): { left: number; right: number } {
+  const half = axleTorqueNm * 0.5
+  const lock = Math.max(0, Math.min(1, lockStrength))
+  if (lock <= 0.001 || Math.abs(axleTorqueNm) < 1) {
+    return { left: half, right: half }
+  }
+  const speedDiff = leftOmega - rightOmega
+  const bias = Math.max(-0.42, Math.min(0.42, speedDiff * 0.08 * lock))
+  return {
+    left: half * (1 - bias),
+    right: half * (1 + bias),
+  }
+}
+
+export function distributeDrivetrainTorque(
+  engineTorqueNm: number,
+  gear: GearState,
+  driveMode: DriveMode,
+  wheelOmegas: Record<WheelId, number>,
+  spec: VehicleSpec,
+): Record<WheelId, number> {
+  const ratio = effectiveGearRatio(gear, driveMode, spec)
+  if (ratio === 0) return { fl: 0, fr: 0, rl: 0, rr: 0 }
+  const totalWheelTorque = engineTorqueNm * ratio * spec.drivetrainEfficiency
+  const split = splitTorqueByDriveMode(totalWheelTorque, driveMode, spec.centerLockBias)
+  const frontLock = driveMode === "4L" ? 0.55 : 0.2
+  const rearLock = driveMode === "4L" ? 0.85 : spec.rearDiffLock
+  const front = distributeAxleTorque(split.front, wheelOmegas.fl, wheelOmegas.fr, frontLock)
+  const rear = distributeAxleTorque(split.rear, wheelOmegas.rl, wheelOmegas.rr, rearLock)
+  return { fl: front.left, fr: front.right, rl: rear.left, rr: rear.right }
+}
