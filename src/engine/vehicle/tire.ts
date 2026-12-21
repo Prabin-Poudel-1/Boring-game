@@ -66,3 +66,32 @@ export function computeLateralForce(
   const norm = pacejkaNormalized(slipAngle, surface.optimalSlipAngle, stiffnessB, shapeC, slideRatio)
   return -norm * effectiveMuPeak * normalLoad
 }
+
+export interface CombinedTireForces {
+  longitudinalForce: number
+  lateralForce: number
+  utilization: number
+}
+
+export function applyFrictionEllipse(
+  longitudinalForce: number,
+  lateralForce: number,
+  maxLongForce: number,
+  maxLatForce: number,
+): CombinedTireForces {
+  if (maxLongForce <= 1 || maxLatForce <= 1) {
+    return { longitudinalForce: 0, lateralForce: 0, utilization: 0 }
+  }
+  const nx = longitudinalForce / maxLongForce
+  const ny = lateralForce / maxLatForce
+  const magnitude = Math.hypot(nx, ny)
+  if (magnitude <= 1) {
+    return { longitudinalForce, lateralForce, utilization: magnitude }
+  }
+  const scale = 1 / magnitude
+  return {
+    longitudinalForce: longitudinalForce * scale,
+    lateralForce: lateralForce * scale,
+    utilization: 1,
+  }
+}
