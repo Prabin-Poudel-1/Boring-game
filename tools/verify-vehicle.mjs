@@ -7,6 +7,7 @@ try {
   const region = await server.ssrLoadModule('/src/world/region/index.ts')
   const specMod = await server.ssrLoadModule('/src/engine/vehicle/spec.ts')
   const steerMod = await server.ssrLoadModule('/src/engine/vehicle/steering.ts')
+  const aeroMod = await server.ssrLoadModule('/src/engine/vehicle/aero.ts')
 
   // Surface grip ordering: dry asphalt > gravel > dirt > mud > snow
   assert.ok(surface.getSurfaceProperties('asphalt').muPeak > surface.getSurfaceProperties('gravel').muPeak)
@@ -78,7 +79,17 @@ try {
   assert.ok(released < angle && released > 0, "rack self-centers on release")
   const assisted = steerMod.applyCounterSteerAssist(0.1, 3.0, 12.0, 0.58, 0.14)
   assert.ok(assisted > 0.1, "counter-steer assist dampens rightward slide")
-  console.log("PASS: Group A-C checks")
+  // Group D: altitude density and aerodynamics
+  const sea = aeroMod.airDensityAtAltitude(0)
+  const baglung = aeroMod.airDensityAtAltitude(2860)
+  const highPass = aeroMod.airDensityAtAltitude(4500)
+  assert.ok(sea > baglung && baglung > highPass && highPass > 0.7)
+  const aeroSlow = aeroMod.computeAeroForces(10, 2860, 1.05, 0.12)
+  const aeroFast = aeroMod.computeAeroForces(20, 2860, 1.05, 0.12)
+  assert.ok(Math.abs(aeroFast.dragN / aeroSlow.dragN - 4) < 0.01, "drag scales with speed squared")
+  assert.ok(aeroMod.computeAeroForces(-10, 2860, 1.05, 0.12).dragN < 0)
+  assert.ok(aeroMod.altitudePowerFactor(2860) < 1 && aeroMod.altitudePowerFactor(2860) > 0.8)
+  console.log("PASS: Group A-D checks")
 } finally {
   await server.close()
 }
