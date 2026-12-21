@@ -109,3 +109,14 @@ export function effectiveSurfaceFriction(
     muSlide: surface.muSlide * scale,
   }
 }
+
+export function computeRollingResistance(
+  normalLoad: number,
+  longitudinalSpeed: number,
+  surface: SurfaceProperties,
+): number {
+  if (normalLoad <= 0 || Math.abs(longitudinalSpeed) < 0.02) return 0
+  const speedScale = Math.min(1, Math.abs(longitudinalSpeed) / 0.5)
+  const coeff = surface.rollingResistance + surface.sinkageDrag * Math.min(1, Math.abs(longitudinalSpeed) / 6)
+  return -Math.sign(longitudinalSpeed) * normalLoad * coeff * speedScale
+}
