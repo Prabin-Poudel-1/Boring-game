@@ -15,12 +15,14 @@ import {
   type PerspectiveCamera,
 } from 'three'
 import { WebGPURenderer } from 'three/webgpu'
+import { createRanges } from './ranges'
 import { createSky } from './sky'
 
 export class Viewport {
   readonly scene = new Scene()
   readonly renderer: WebGPURenderer
-  readonly light = new DirectionalLight(0xffe3b0, 2.15)
+  readonly light = new DirectionalLight(0xffe6c1, 2.65)
+  private readonly ranges = createRanges()
   private readonly sky = createSky()
   private observer?: ResizeObserver
   private ratio = -1
@@ -40,10 +42,11 @@ export class Viewport {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFSoftShadowMap
     this.scene.background = new Color(0xbac8c9)
-    this.scene.fog = new FogExp2(0xc6d1cf, 0.00125)
+    this.scene.fog = new FogExp2(0xc5d2d5, 0.00142)
     this.scene.add(
       this.sky,
-      new HemisphereLight(0xdceaf7, 0xb5a586, 1.65),
+      this.ranges,
+      new HemisphereLight(0xcde4ff, 0xb19a7c, 1.55),
       this.light,
       this.light.target,
     )
@@ -81,6 +84,7 @@ export class Viewport {
   }
   draw(camera: PerspectiveCamera, target: Vector3) {
     this.sky.position.copy(camera.position)
+    this.ranges.position.copy(camera.position)
     this.light.target.position.set(
       Math.round(target.x / 2) * 2,
       target.y,
@@ -88,7 +92,7 @@ export class Viewport {
     )
     this.light.position.copy(this.light.target.position)
     this.light.position.x -= 80
-    this.light.position.y += 115
+    this.light.position.y += 88
     this.light.position.z += 60
     this.renderer.render(this.scene, camera)
   }

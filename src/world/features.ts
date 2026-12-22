@@ -1,4 +1,7 @@
 import * as THREE from 'three'
+import { timberDetails } from './environment/timber'
+import { addRoadside } from './environment/roadside'
+import { surfaceTexture } from './surfaces'
 import {
   buildings,
   bridges,
@@ -6,7 +9,6 @@ import {
   roads,
   sampleRoad,
   settlements,
-  START_SPAWN,
   riverAt,
   heightAt,
   type Building,
@@ -35,14 +37,25 @@ function ribbon(
 ) {
   const vertices: number[] = [],
     indices: number[] = [],
-    colors: number[] = []
+    uvs: number[] = []
   const samples: RoadSample[] = []
-  for (let s = startS; s <= endS; s += step) samples.push(sampleRoad(road, s))
+  // Continue the lane through the Baglung junction behind the starting camera.
+  const apron = road.id === 'baglung-kagbeni' && startS === 0
+  if (apron) {
+    const start = sampleRoad(road, 0)
+    const next = sampleRoad(road, 1)
+    for (let s = -12; s < 0; s += 2) {
+      const x = start.x + (next.x - start.x) * s
+      const z = start.z + (next.z - start.z) * s
+      samples.push({ x, y: heightAt(x, z), z, s })
+    }
+  }
+  for (let s = startS; s < endS; s += step) samples.push(sampleRoad(road, s))
   samples.push(sampleRoad(road, endS))
   for (let i = 0; i < samples.length; i++) {
     const p = samples[i],
-      a = sampleRoad(road, Math.max(startS, p.s - 1)),
-      b = sampleRoad(road, Math.min(endS, p.s + 1))
+      a = p.s < 0 ? p : sampleRoad(road, Math.max(startS, p.s - 1)),
+      b = p.s < 0 ? samples[i + 1] : sampleRoad(road, Math.min(endS, p.s + 1))
     const length = Math.hypot(b.x - a.x, b.z - a.z) || 1,
       nx = -(b.z - a.z) / length,
       nz = (b.x - a.x) / length
@@ -58,11 +71,11 @@ function ribbon(
       const k = i * 2
       indices.push(k, k + 2, k + 1, k + 2, k + 3, k + 1)
     }
-    colors.push(1, 1, 1, 1, 1, 1)
+    uvs.push(0, p.s / 18, 1, p.s / 18)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
   g.setIndex(indices)
   g.computeVertexNormals()
   return g
@@ -85,6 +98,7 @@ function gableRoof() {
   ]
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1], 2))
   g.setIndex([0, 2, 1, 3, 4, 5, 0, 3, 5, 0, 5, 2, 2, 5, 4, 2, 4, 1, 0, 1, 4, 0, 4, 3])
   g.computeVertexNormals()
   return g
@@ -103,19 +117,19 @@ function buildingTransform(building: Building, yOffset: number, scale: THREE.Vec
 }
 function createSettlementMeshes(scene: THREE.Scene) {
   const colliders: WorldCollider[] = []
+  const plaster = surfaceTexture('plaster'), slate = surfaceTexture('slate')
   const wallGeometry = new THREE.BoxGeometry(1, 1, 1),
-    roofGeometry = gableRoof(),
-    detailGeometry = new THREE.BoxGeometry(1, 1, 1)
+    roofGeometry = gableRoof()
   for (const town of settlements) {
     const group = buildings.filter((b) => b.settlementId === town.id)
     if (!group.length) continue
     const palette =
       town.kind === 'valley'
         ? {
-            walls: ['#b89570', '#d0b98b', '#a99c7b'],
-            roof: '#574f43',
+            walls: ['#f3d9b4', '#f4e8d5', '#d4ad81'],
+            roof: '#566069',
             trim: '#483d32',
-            glass: '#526565',
+            glass: '#425662',
           }
         : town.kind === 'mountain'
           ? {
@@ -133,29 +147,25 @@ function createSettlementMeshes(scene: THREE.Scene) {
     const wallMaterial = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       roughness: 0.92,
-      vertexColors: true,
+      map: plaster,
     })
     const roofMaterial = new THREE.MeshStandardMaterial({
       color: palette.roof,
+      map: slate,
       roughness: 0.96,
       flatShading: true,
     })
-    const trimMaterial = new THREE.MeshStandardMaterial({ color: palette.trim, roughness: 0.87 })
-    const glassMaterial = new THREE.MeshStandardMaterial({
-      color: palette.glass,
-      roughness: 0.31,
-      metalness: 0.08,
-      emissive: '#172322',
-    })
+    const trimMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 })
     const wall = new THREE.InstancedMesh(wallGeometry, wallMaterial, group.length),
       roof = new THREE.InstancedMesh(roofGeometry, roofMaterial, group.length)
-    const door = new THREE.InstancedMesh(detailGeometry, trimMaterial, group.length),
-      windows = new THREE.InstancedMesh(detailGeometry, glassMaterial, group.length * 4)
+    const joinery = new THREE.InstancedMesh(
+      timberDetails(palette.trim, palette.glass), trimMaterial, group.length,
+    )
     const color = new THREE.Color()
     group.forEach((b, i) => {
       wall.setMatrixAt(
         i,
-        buildingTransform(b, b.height / 2, new THREE.Vector3(b.width, b.height, b.depth)),
+        buildingTransform(b, b.height / 2 - 0.8, new THREE.Vector3(b.width, b.height + 1.6, b.depth)),
       )
       color.set(palette.walls[i % palette.walls.length])
       wall.setColorAt(i, color)
@@ -164,26 +174,10 @@ function createSettlementMeshes(scene: THREE.Scene) {
         buildingTransform(
           b,
           b.height,
-          new THREE.Vector3(b.width * 1.14, b.height * 0.78, b.depth * 1.14),
+          new THREE.Vector3(b.width * 1.045, b.height * 0.64, b.depth * 1.18),
         ),
       )
-      {
-        const m = buildingTransform(
-          b,
-          1.05,
-          new THREE.Vector3(b.width * 0.17, 2.1, 0.12),
-          -b.depth * 0.5 - 0.06,
-        )
-        door.setMatrixAt(i, m)
-      }
-      for (let window = 0; window < 4; window++) {
-        const facade = window < 2 ? -1 : 1
-        const lateral = window % 2 ? 0.25 : -0.25
-        windows.setMatrixAt(i * 4 + window, buildingTransform(
-          b, b.height * 0.65, new THREE.Vector3(b.width * 0.19, 1.05, 0.09),
-          facade * (b.depth * 0.5 + 0.04), b.width * lateral,
-        ))
-      }
+      joinery.setMatrixAt(i, buildingTransform(b, 0, new THREE.Vector3(b.width, b.height, b.depth)))
       colliders.push({
         kind: 'building',
         x: b.x,
@@ -195,7 +189,7 @@ function createSettlementMeshes(scene: THREE.Scene) {
         yaw: b.yaw,
       })
     })
-    for (const object of [wall, roof, door, windows]) {
+    for (const object of [wall, roof, joinery]) {
       object.castShadow = true
       object.receiveShadow = true
       object.computeBoundingSphere()
@@ -220,17 +214,18 @@ function createSettlementMeshes(scene: THREE.Scene) {
     sign.position.set(town.x, town.y + 17, town.z)
     sign.scale.set(25, 4.7, 1)
     scene.add(sign)
-    for (const material of [wallMaterial, roofMaterial, trimMaterial, glassMaterial])
+    for (const material of [wallMaterial, roofMaterial, trimMaterial])
       (material.userData as { townOwned?: boolean }).townOwned = true
     const _ = sign
   }
   return colliders
 }
 function createRoads(scene: THREE.Scene) {
+  const track = surfaceTexture('track')
   const materials = {
-    asphalt: new THREE.MeshStandardMaterial({ color: '#555954', roughness: 0.94 }),
-    gravel: new THREE.MeshStandardMaterial({ color: '#9c957d', roughness: 1 }),
-    dirt: new THREE.MeshStandardMaterial({ color: '#786b52', roughness: 1 }),
+    asphalt: new THREE.MeshStandardMaterial({ map: surfaceTexture('asphalt'), roughness: 0.89 }),
+    gravel: new THREE.MeshStandardMaterial({ map: track, color: '#c7b799', roughness: 1 }),
+    dirt: new THREE.MeshStandardMaterial({ map: track, color: '#ab8863', roughness: 1 }),
     bridge: new THREE.MeshStandardMaterial({ color: '#655e4e', roughness: 0.92 }),
   }
   const colliders: WorldCollider[] = []
@@ -243,8 +238,12 @@ function createRoads(scene: THREE.Scene) {
       start = bridge.endS
     }
     if (start < road.length) intervals.push({ a: start, b: road.length })
-    for (const section of intervals)
-      mesh(scene, ribbon(road, section.a, section.b), materials[road.kind])
+    for (const section of intervals) {
+      const paved = road.kind === 'asphalt'
+      const shoulder = paved ? 1.15 : 0.45
+      const surface = ribbon(road, section.a, section.b, road.width + shoulder, 2, paved ? 0.09 : 0.055)
+      mesh(scene, surface, materials[road.kind])
+    }
     if (road.kind === 'asphalt') {
       const marks: number[] = [],
         indices: number[] = []
@@ -397,15 +396,15 @@ function createWater(scene: THREE.Scene) {
   const map = new THREE.CanvasTexture(tex)
   map.wrapS = map.wrapT = THREE.RepeatWrapping
   map.colorSpace = THREE.SRGBColorSpace
-  map.repeat.set(2, 70)
+  map.repeat.set(3, 2.35)
   const material = new THREE.MeshStandardMaterial({
-    color: '#b9d6d1',
+    color: '#8fc5bf',
     vertexColors: true,
     map,
     roughness: 0.3,
     metalness: 0.13,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.91,
     depthWrite: false,
     side: THREE.DoubleSide,
   })
@@ -428,7 +427,7 @@ function createWater(scene: THREE.Scene) {
   }
   return {
     update(dt: number) {
-      map.offset.y -= dt * 0.006
+      map.offset.y -= dt * 0.12
     },
     dispose() {
       map.dispose()
@@ -479,6 +478,7 @@ function createTerraces(scene: THREE.Scene) {
 }
 export function createWorldFeatures(scene: THREE.Scene) {
   const colliders = [...createSettlementMeshes(scene), ...createRoads(scene)]
+  addRoadside(scene)
   createTerraces(scene)
   const water = createWater(scene)
   // Landmark visibility and labels are intentionally contained to the one authored region.

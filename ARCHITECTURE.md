@@ -45,6 +45,10 @@ The 81-tile resident target is a scene budget, not a measured mobile guarantee. 
 
 The renderer attempts WebGPU and falls back to WebGL 2. `?backend=webgl` forces the fallback for verification. PBR terrain and feature surfaces use a directional sun, a local shadow map, atmospheric haze and restrained tone mapping. High, Balanced and Low modes cap pixel ratio; Adaptive adjusts that cap over time.
 
+The skyline combines a camera-centred sky sphere, four sectors of alpine relief and two lower rings of foothills. The sectors share a slope-derived rock and snow texture. Their projection preserves the skyline while keeping the peaks behind the foothills and outside streamed terrain. These distant meshes provide scenery only. The camera far plane is 3,600 m. If the streaming radius changes, check the radial separation in `engine/renderer/ranges.ts`.
+
+Road and terrain materials use seeded, mipmapped textures. Road UVs follow distance along the route, and meadow UVs use world coordinates across tile seams. Workers place extra verge detail only in the nearest level of detail. Fir branches and trunks share a single instanced geometry, with simpler silhouettes at distance. Timber galleries and windows share one instanced mesh per settlement. Vehicle contact shading fits a translucent plane to existing suspension contacts and hides it when fewer than three wheels are grounded. No extra physics queries are required.
+
 Keyboard input updates held commands. The game loop runs fixed physics ticks at 60 Hz with at most six catch-up steps per rendered frame, while rendering interpolates previous/current poses. Escape pauses. Hidden pages stop updates and reset the clock on resume. The topographic map draws from shared road and river data and resizes in world metres. Both maps overlay the selected road segment and current target. New subscribers receive the latest sample immediately so the paused map opens at the current location.
 
 ## Career simulation

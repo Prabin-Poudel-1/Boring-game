@@ -3,15 +3,23 @@ import { heightAt, roadCenter, seededRandom } from '../terrain/elevation'
 
 /** A small wind-worn string of prayer flags marks the first bend. */
 export function prayerFlags(scene: THREE.Scene) {
-  const random = seededRandom(144),
-    wood = new THREE.MeshStandardMaterial({ color: '#85725a', roughness: 1 })
-  const posts = [
+  const posts: [number, number, number][] = [
     [roadCenter(-12) - 6.4, -12, 3.25],
     [roadCenter(-27) - 11.9, -27, 4.15],
     [roadCenter(-36) - 6.4, -36, 3.45],
   ]
+  flagSpan(scene, posts, heightAt)
+}
+
+export function flagSpan(
+  scene: THREE.Scene,
+  posts: [number, number, number][],
+  ground: (x: number, z: number) => number,
+) {
+  const random = seededRandom(144),
+    wood = new THREE.MeshStandardMaterial({ color: '#85725a', roughness: 1 })
   const anchors = posts.map(([x, z, h]) => {
-    const y = heightAt(x, z),
+    const y = ground(x, z),
       trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, h, 7), wood)
     trunk.position.set(x, y + h * 0.5, z)
     trunk.castShadow = true
@@ -22,7 +30,7 @@ export function prayerFlags(scene: THREE.Scene) {
     pos: number[] = [],
     col: number[] = [],
     c = new THREE.Color()
-  const flags = ['#47799e', '#e8debf', '#bf6558', '#6c9176', '#d5b65f']
+  const flags = ['#336aab', '#f3ebd8', '#c94537', '#4d9174', '#e8b445']
   for (let span = 0; span < anchors.length - 1; span++) {
     const p = anchors[span],
       q = anchors[span + 1],

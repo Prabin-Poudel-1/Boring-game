@@ -7,6 +7,7 @@ import { CameraRig } from './camera/CameraRig'
 import { FrameMonitor } from './performance/FrameMonitor'
 import { GameLoop } from './GameLoop'
 import { loadTestRover, type RoverVisual } from '../gameplay/vehicles/testRover'
+import { createContactShadow } from '../gameplay/vehicles/contactShadow'
 import { DustParticles } from '../gameplay/vehicles/dust'
 import { interpolateVehiclePose } from './vehicle/pose'
 import { createWaypoint, placeWaypoint } from '../gameplay/missions/Waypoint'
@@ -20,6 +21,7 @@ import { nearestRoad, roads, sampleRoad } from '../world/region'
 import type { VehiclePresetId } from './vehicle/types'
 
 export class Simulation {
+  private occlusion = createContactShadow()
   private sign = createWaypoint()
   private career = new Career()
   private viewport: Viewport
@@ -49,7 +51,7 @@ export class Simulation {
 
   constructor(canvas: HTMLCanvasElement) {
     this.viewport = new Viewport(canvas)
-    this.viewport.scene.add(this.sign)
+    this.viewport.scene.add(this.sign, this.occlusion.shadow)
     this.controls = new Controls(canvas, {
       onReturnToRoad: () => this.returnToRoad(),
       onCycleDriveMode: () => this.cycleDriveMode(),
@@ -174,6 +176,7 @@ export class Simulation {
     this.rover!.root.position.y -= BODY_CLEARANCE
     const vTel = p.vehicleTelemetry()
     this.rover!.update(vTel)
+    this.occlusion.update(vTel, interp.position)
     this.dust?.update(vTel, dt)
     this.rig.update(dt, s.camera, interp.position, interp.heading, this.controls, p, snap)
     placeWaypoint(this.sign, this.career.waypoint, this.rig.camera.position)

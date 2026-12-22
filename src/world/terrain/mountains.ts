@@ -19,7 +19,7 @@ const peaks = [
   [645, -515, 193, 1.1, 1.21, 0.2],
 ]
 
-function massif(x: number, z: number) {
+export function massif(x: number, z: number) {
   const warpX = 9 * noise(x * 0.019, z * 0.017),
     warpZ = 9 * noise(x * 0.021 + 17, z * 0.015)
   let sum = 0
@@ -58,7 +58,7 @@ export function foothillHeight(x: number, z: number) {
 }
 
 /** Bake small rock outcrops and avalanche gullies once at higher resolution than the mesh. */
-function alpineAlbedo(surface: THREE.BufferGeometry, columns: number, rows: number) {
+export function alpineAlbedo(surface: THREE.BufferGeometry, columns: number, rows: number, distant = false) {
   const width = 1024,
     height = 512
   const texels = new Uint8Array(width * height * 4)
@@ -114,6 +114,16 @@ function alpineAlbedo(surface: THREE.BufferGeometry, columns: number, rows: numb
       texels[k] = rock + (ice - rock) * snow
       texels[k + 1] = rock + 13 + (ice - rock - 10) * snow
       texels[k + 2] = rock + 24 + (ice - rock - 18) * snow
+      if (distant) {
+        // Aerial perspective rises out of the valley. Exposed ridges retain
+        // cool reflected skylight while ice catches the directional sunlight.
+        const height = smooth(45, 182, y + 10 * seam)
+        const haze = 0.84 - 0.54 * height
+        const tint = (1 - snow) * (1 - haze)
+        texels[k] = texels[k] * (1 - haze) + 189 * haze + 13 * tint
+        texels[k + 1] = texels[k + 1] * (1 - haze) + 210 * haze + 21 * tint
+        texels[k + 2] = texels[k + 2] * (1 - haze) + 229 * haze + 27 * tint
+      }
       texels[k + 3] = 255
     }
   }

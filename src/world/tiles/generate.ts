@@ -4,6 +4,9 @@ import {
   riverAt,
   nearestRoad,
   inBuilding,
+  roads,
+  sampleRoad,
+  bridges,
   TILE_ORIGIN,
   TILE_SIZE,
 } from '../region'
@@ -205,6 +208,31 @@ function buildVegetation(ix: number, iz: number, lod: TileLod): VegetationData {
           0.6 + rand() * 0.9,
         )
     }
+  if (lod === 0) {
+    // Road-relative samples keep the verge continuous across tile boundaries.
+    for (const road of roads) {
+      for (let s = 1; s < road.length; s += 2) {
+        const p = sampleRoad(road, s)
+        if (p.x < x0 - 15 || p.x > x0 + TILE_SIZE + 15 ||
+            p.z < z0 - 15 || p.z > z0 + TILE_SIZE + 15) continue
+        if (bridges.some(b => b.roadId === road.id && s > b.startS - 9 && s < b.endS + 9)) continue
+        const ahead = sampleRoad(road, s + 1)
+        const yaw = Math.atan2(ahead.x - p.x, p.z - ahead.z)
+        const local = seeded(DEFAULT_SEED + s * 337 + road.id.length)
+        for (const side of [-1, 1]) {
+          const choice = local(), arc = local() * Math.PI * 2, scale = local()
+          const offset = side * (road.width / 2 + 0.96 + local() ** 2 * 3.6)
+          const x = p.x + Math.cos(yaw) * offset, z = p.z + Math.sin(yaw) * offset
+          if (x < x0 || x >= x0 + TILE_SIZE || z < z0 || z >= z0 + TILE_SIZE) continue
+          if (nearestRoad(x, z, 4.88) || inBuilding(x, z, 1)) continue
+          const y = heightAt(x, z)
+          if (choice < 0.14) output.rock.push(x, y, z, 0.13 + scale * 0.52, arc, 0.67 + scale * 0.38)
+          else if (choice < 0.22) output.shrub.push(x, y, z, 0.48 + scale * 0.85, arc, 0.61 + scale * 0.44)
+          else output.grass.push(x, y, z, 0.22 + scale * 0.48, arc, 0.83 + scale * 0.53)
+        }
+      }
+    }
+  }
   return {
     pine: Float32Array.from(output.pine),
     shrub: Float32Array.from(output.shrub),
