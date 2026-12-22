@@ -7,13 +7,14 @@ import {
   roads,
   sampleRoad,
   bridges,
+  ROAD_GRID_STEP,
   TILE_ORIGIN,
   TILE_SIZE,
 } from '../region'
 import { field, ramp, woodland } from './field'
 import { groundColor } from './surfaceColor'
 import { TILE_COUNT, TILE_LAYERS, type TileData, type TileLod, type VegetationData } from './types'
-const EDGE_STEP = 4
+const EDGE_STEP = ROAD_GRID_STEP
 
 function seeded(seed: number) {
   return () => {
@@ -44,9 +45,9 @@ function buildTerrain(ix: number, iz: number, lod: TileLod) {
     colors: number[] = [],
     uvs: number[] = [],
     indices: number[] = []
-  const lookup = new Map<string, number>()
+  const lookup = new Map<number, number>()
   function vertex(x: number, z: number) {
-    const key = `${x.toFixed(3)},${z.toFixed(3)}`,
+    const key = (z - z0) * (size + 1) + x - x0,
       existing = lookup.get(key)
     if (existing !== undefined) return existing
     const y = heightAt(x, z),
@@ -67,80 +68,49 @@ function buildTerrain(ix: number, iz: number, lod: TileLod) {
     lookup.set(key, id)
     return id
   }
-  const grid: number[][] = []
-  for (let z = 0; z <= n; z++) {
-    grid[z] = []
-    for (let x = 0; x <= n; x++) grid[z][x] = vertex(x0 + x * step, z0 + z * step)
-  }
-  for (let z = 0; z < n; z++)
-    for (let x = 0; x < n; x++) {
-      if (step > EDGE_STEP && (x === 0 || x === n - 1 || z === 0 || z === n - 1)) continue
-      const a = grid[z][x],
-        b = grid[z][x + 1],
-        c = grid[z + 1][x],
-        d = grid[z + 1][x + 1]
-      addIndex(indices, positions, a, c, b)
-      addIndex(indices, positions, c, d, b)
-    }
+  // Refine only cells that can intersect the road. A shared four-metre
+  // boundary keeps collision and rendering watertight at every LOD.
+  const fine = new Uint8Array(n * n)
   if (step > EDGE_STEP) {
-    function stitch(outer: number[], inner: number[]) {
-      const outerSegments = outer.length - 1
-      const innerSegments = inner.length - 1
-      let i = 0,
-        j = 0
-      while (i < outerSegments || j < innerSegments) {
-        const fineNext = i < outerSegments ? (i + 1) / outerSegments : Infinity
-        const coarseNext = j < innerSegments ? (j + 1) / innerSegments : Infinity
-        if (Math.abs(fineNext - coarseNext) < 1e-8) {
-          addIndex(indices, positions, outer[i], inner[j], outer[i + 1])
-          addIndex(indices, positions, outer[i + 1], inner[j], inner[j + 1])
-          i++
-          j++
-        } else if (fineNext < coarseNext) {
-          addIndex(indices, positions, outer[i], inner[j], outer[i + 1])
-          i++
-        } else {
-          addIndex(indices, positions, outer[i], inner[j], inner[j + 1])
-          j++
-        }
+    const radius = step * Math.SQRT1_2 + 6
+    for (let z = 0; z < n; z++) {
+      for (let x = 0; x < n; x++) {
+        if (nearestRoad(x0 + (x + 0.5) * step, z0 + (z + 0.5) * step, radius))
+          fine[z * n + x] = 1
       }
     }
-    const coarseUnits = step / EDGE_STEP
-    const innerTop = grid[1].slice(1, n)
-    const innerBottom = grid[n - 1].slice(1, n)
-    const innerLeft = grid.slice(1, n).map((row) => row[1])
-    const innerRight = grid.slice(1, n).map((row) => row[n - 1])
-    const top: number[] = [],
-      bottom: number[] = [],
-      left: number[] = [],
-      right: number[] = []
-    for (let i = coarseUnits; i <= size / EDGE_STEP - coarseUnits; i++) {
-      const f = i * EDGE_STEP
-      top.push(vertex(x0 + f, z0))
-      bottom.push(vertex(x0 + f, z0 + size))
-      left.push(vertex(x0, z0 + f))
-      right.push(vertex(x0 + size, z0 + f))
-    }
-    stitch(top, innerTop)
-    stitch(bottom, innerBottom)
-    stitch(left, innerLeft)
-    stitch(right, innerRight)
-
-    // Fan each corner into the surrounding 4 m border samples. This keeps
-    // every tile edge identical across LOD changes without cracks or skirts.
-    for (const sx of [-1, 1])
-      for (const sz of [-1, 1]) {
-        const cx = sx > 0 ? x0 : x0 + size
-        const cz = sz > 0 ? z0 : z0 + size
-        const corner: number[] = []
-        for (let i = 0; i <= coarseUnits; i++) corner.push(vertex(cx + sx * i * EDGE_STEP, cz))
-        corner.push(vertex(cx + sx * step, cz + sz * step))
-        corner.push(vertex(cx, cz + sz * step))
-        for (let i = coarseUnits - 1; i >= 1; i--) corner.push(vertex(cx, cz + sz * i * EDGE_STEP))
-        const center = vertex(cx + sx * step * 0.5, cz + sz * step * 0.5)
-        for (let i = 0; i < corner.length; i++)
-          addIndex(indices, positions, center, corner[i], corner[(i + 1) % corner.length])
+  }
+  function quad(x: number, z: number, span: number) {
+    const a = vertex(x, z), b = vertex(x + span, z)
+    const c = vertex(x, z + span), d = vertex(x + span, z + span)
+    addIndex(indices, positions, a, c, b)
+    addIndex(indices, positions, c, d, b)
+  }
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * step, z = z0 + j * step, k = j * n + i
+      if (step === EDGE_STEP || fine[k]) {
+        for (let dz = 0; dz < step; dz += EDGE_STEP)
+          for (let dx = 0; dx < step; dx += EDGE_STEP) quad(x + dx, z + dz, EDGE_STEP)
+        continue
       }
+      const north = j === 0 || fine[k - n], east = i === n - 1 || fine[k + 1]
+      const south = j === n - 1 || fine[k + n], west = i === 0 || fine[k - 1]
+      if (!(north || east || south || west)) {
+        quad(x, z, step)
+        continue
+      }
+      // A transition cell adds samples only on edges shared with a finer
+      // neighbour or the tile perimeter. Adjacent coarse edges stay intact.
+      const ring: number[] = []
+      for (let t = 0; t < step; t += north ? EDGE_STEP : step) ring.push(vertex(x + t, z))
+      for (let t = 0; t < step; t += east ? EDGE_STEP : step) ring.push(vertex(x + step, z + t))
+      for (let t = 0; t < step; t += south ? EDGE_STEP : step) ring.push(vertex(x + step - t, z + step))
+      for (let t = 0; t < step; t += west ? EDGE_STEP : step) ring.push(vertex(x, z + step - t))
+      const center = vertex(x + step * 0.5, z + step * 0.5)
+      for (let t = 0; t < ring.length; t++)
+        addIndex(indices, positions, center, ring[t], ring[(t + 1) % ring.length])
+    }
   }
   return { positions, normals, colors, uvs, indices }
 }

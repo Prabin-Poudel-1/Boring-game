@@ -93,6 +93,28 @@ try {
     )
   assert.ok(buildingRay && buildingRay.collider.shapeType() === 1, 'building collider must block a ray through its wall volume')
 
+  const turn = region.sampleRoad(road, 1260)
+  const ahead = region.sampleRoad(road, 1261)
+  const bearing = Math.atan2(ahead.x - turn.x, turn.z - ahead.z)
+  const xBank = turn.x + 5 * Math.cos(bearing), zBank = turn.z + 5 * Math.sin(bearing)
+  await sim.restoreCheckpoint({ x: xBank, z: zBank, y: turn.y + 1, heading: bearing, distance: 1260 })
+  for (const direction of [1, -1]) {
+    const course = bearing + (direction === 1 ? 0 : Math.PI)
+    sim.vehicle.restore({
+      x: xBank, z: zBank, y: turn.y + 1, heading: course, distance: 1260, roll: Math.PI / 2,
+    })
+    sim.step()
+    assert.ok(Math.abs(sim.roll) > 1, 'vehicle starts on its side')
+    const trip = sim.distance
+    sim.recoverVehicle()
+    assert.equal(sim.distance, trip)
+    assert.ok(Math.cos(sim.heading - course) > 0.99, 'preserves direction of travel')
+    for (let i = 0; i < 120; i++) sim.step({ ...drive, brake: true })
+    assert.ok(Math.abs(sim.roll) < 0.08, 'recovered rover remains upright')
+    assert.ok(region.nearestRoad(sim.position.x, sim.position.z, 0.5), 'back on the road')
+    assert.ok(sim.vehicleTelemetry().wheels.every(w => w.suspension.grounded))
+  }
+
   const z = region.WORLD_BOUNDS.minZ + 4
   sim.restore({ ...spawn, x: 0, y: region.heightAt(0, z) + BODY_CLEARANCE + 0.1, z, heading: 0 })
   await sim.waitForTileAt(0, z)
@@ -108,7 +130,7 @@ try {
   )
 
   console.log(
-    `PASS: terrain contacts, controls, building and bridge colliders, bridge crossing, tile unload/budget (max ${maximumActiveTiles}), and world boundary.`,
+    `PASS: terrain contacts, Kagbeni rollover recovery, controls, building and bridge colliders, bridge crossing, tile unload/budget (max ${maximumActiveTiles}), and world boundary.`,
   )
 } finally {
   sim?.dispose()

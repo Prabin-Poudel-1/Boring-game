@@ -11,7 +11,8 @@
     "verify:physics": "node tools/verify-physics.mjs",
     "verify:world": "node tools/verify-world.mjs",
     "verify:vehicle": "node tools/verify-vehicle.mjs",
-    "verify:career": "node tools/verify-career.mjs"
+    "verify:career": "node tools/verify-career.mjs",
+    "verify:roadbed": "node tools/verify-roadbed.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

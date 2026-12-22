@@ -14,6 +14,7 @@ import { field, ramp } from '../tiles/field'
 export * from './types'
 export const DEFAULT_SEED = 21873
 export const TILE_SIZE = 256
+export const ROAD_GRID_STEP = 4
 export const TILE_ORIGIN = -2048
 export const TILE_COUNT = 16
 export const WORLD_BOUNDS = { minX: -2048, maxX: 2048, minZ: -2048, maxZ: 2048 } as const
@@ -242,6 +243,7 @@ function createRoad(spec: (typeof routeSpecs)[number]): Road {
 }
 export const roads: Road[] = routeSpecs.map(createRoad)
 
+const SEARCH_MARGIN = 18
 const roadGrid = new Map<string, { road: Road; a: RoadSample; b: RoadSample }[]>()
 const bridgeRanges: { roadId: string; startS: number; endS: number }[] = []
 function cellKey(x: number, z: number) {
@@ -251,7 +253,7 @@ for (const road of roads)
   for (let i = 1; i < road.points.length; i++) {
     const a = road.points[i - 1],
       b = road.points[i],
-      margin = road.width / 2 + 18
+      margin = road.width / 2 + SEARCH_MARGIN
     const minX = Math.floor((Math.min(a.x, b.x) - margin) / 64),
       maxX = Math.floor((Math.max(a.x, b.x) + margin) / 64)
     const minZ = Math.floor((Math.min(a.z, b.z) - margin) / 64),
@@ -267,7 +269,7 @@ for (const road of roads)
 export function nearestRoad(x: number, z: number, maxDistance = 80): NearestRoad | undefined {
   const cx = Math.floor(x / 64),
     cz = Math.floor(z / 64),
-    reach = Math.ceil(maxDistance / 64)
+    reach = Math.ceil(Math.max(0, maxDistance - SEARCH_MARGIN) / 64)
   let best: NearestRoad | undefined
   for (let ix = cx - reach; ix <= cx + reach; ix++)
     for (let iz = cz - reach; iz <= cz + reach; iz++) {
@@ -299,15 +301,22 @@ export function nearestRoad(x: number, z: number, maxDistance = 80): NearestRoad
 }
 export function heightAt(x: number, z: number, seed = DEFAULT_SEED) {
   const base = rawHeight(x, z, seed),
-    near = nearestRoad(x, z, 36)
+    near = nearestRoad(x, z, 82)
   if (!near) return base
   if (bridgeRanges.some((b) => b.roadId === near.road.id && near.s >= b.startS && near.s <= b.endS))
     return base
-  const half = near.road.width / 2,
-    d = Math.abs(near.dx)
-  const blend = 1 - ramp(half + 1.6, half + 13, d)
-  // Road and shoulder terrain meet exactly at the centerline and fade into the bank.
-  return base + (near.y - base) * blend
+  // Any triangle touching the pavement can sample up to a grid diagonal
+  // beyond it. Keep every one of those vertices at the road grade.
+  const shoulder = near.road.width / 2 + 0.65 + Math.SQRT2 * ROAD_GRID_STEP
+  if (near.distance <= shoulder) return near.y
+  const offset = near.distance - shoulder
+  const bank = base - near.y
+  // Preserve the river trough under the bridge. Spread deep uphill cuts
+  // farther than downhill fill so the road emerges into a sloping valley.
+  const verge = ramp(0, 16, offset)
+  if (bank <= 1) return near.y + bank * verge
+  const run = 52 + 18 * field(x / 90, z / 90, seed + 73)
+  return near.y + verge + (bank - 1) * ramp(0, run, offset)
 }
 export function sampleRoad(road: Road, s: number): RoadSample {
   const points = road.points,

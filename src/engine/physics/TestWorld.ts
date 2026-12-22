@@ -187,6 +187,20 @@ export class TestWorld {
   }
 
   recoverVehicle() {
+    // An overturned chassis on the bank can roll straight back over if
+    // lifted in place. Keep the trip and the driver's direction of travel.
+    const near = nearestRoad(this.position.x, this.position.z, 12)
+    if (near && Math.abs(this.roll) > Math.PI / 3) {
+      const reverse = Math.cos(this.heading - near.dz) < 0
+      this.restore({
+        ...this.snapshot(),
+        x: near.x,
+        y: near.y + CLEARANCE + 0.18,
+        z: near.z,
+        heading: near.dz + (reverse ? Math.PI : 0),
+      })
+      return
+    }
     this.vehicle.recoverUpright(0.75)
     this.syncFromVehicle()
   }

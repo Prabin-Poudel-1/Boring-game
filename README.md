@@ -31,7 +31,7 @@ Open the localhost URL printed by Vite in a hardware-accelerated browser. Three.
 | B | Handbrake (rear wheel lock) | — |
 | G | Cycle drivetrain (`2WD` / `4WD` / `4L`) | — |
 | L | Toggle headlights | Toggle headlights |
-| V | Recover vehicle upright | — |
+| V | Right a tipped vehicle on the nearest road within 12 m, otherwise lift in place | Same |
 | Drag on scene | Orbit camera | Look around |
 | Scroll | Adjust distance | Adjust FOV |
 | C | Cycle camera (`Follow`, `ChaseFar`, `Hood`, `Wheel`, `Free`) | Same |
@@ -48,6 +48,7 @@ Graphics quality, vehicle setup (`Trail Scout`, `Mustang Hauler`, `Annapurna Ral
 ```sh
 npm run typecheck
 npm run verify:world
+npm run verify:roadbed
 npm run verify:physics
 npm run verify:vehicle
 npm run verify:career
@@ -55,7 +56,7 @@ npm run build
 npm run preview
 ```
 
-`npm run verify:world` validates deterministic terrain, route connectivity/grade, seams, and v1/v2/v3 checkpoint migration. `npm run verify:physics` verifies dynamic vehicle drops, driving, braking, building/bridge colliders, bridge crossing, tile unloading/budget, and world boundaries. `npm run verify:vehicle` runs unit assertions across every vehicle subsystem plus 8 repeatable mountain handling scenarios (see [PHASE_3_REPORT.md](PHASE_3_REPORT.md)).
+`npm run verify:world` validates deterministic terrain, route connectivity/grade, seams, and v1/v2/v3 checkpoint migration. `npm run verify:roadbed` checks the full paved width near Kagbeni Ridge at all three terrain detail levels. `npm run verify:physics` verifies dynamic vehicle drops, driving, braking, building/bridge colliders, bridge crossing, tile unloading/budget, and world boundaries. `npm run verify:vehicle` runs unit assertions across every vehicle subsystem plus 8 repeatable mountain handling scenarios (see [PHASE_3_REPORT.md](PHASE_3_REPORT.md)).
 
 `npm run verify:career` drives the first delivery after a simulated checkpoint restore, then checks route progression, invalid saves, service costs and fuel recovery. Run `npm run verify:career -- --tour` to drive all three routes using automated steering. See [PHASE_4_REPORT.md](PHASE_4_REPORT.md).
 

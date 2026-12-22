@@ -914,3 +914,17 @@ kbd {
   color: #f4f5ef;
   padding-bottom: 2px;
 }
+
+.recovery-hint {
+  position: absolute;
+  top: 31%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 15px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.recovery-hint kbd {
+  color: var(--gold);
+  font-size: 14px;
+}

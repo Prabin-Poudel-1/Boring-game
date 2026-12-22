@@ -120,7 +120,9 @@ export function Hud() {
       'temp',
       'wheelgrid',
     ].map(item)
+    const recovery = item('recovery')
     return telemetry.subscribe((s) => {
+      recovery.hidden = Math.abs(s.rollDeg) <= 60 || Math.abs(s.speed) > 5
       fps.textContent = s.fps > 0 ? String(Math.round(s.fps)) : '—'
       ms.textContent = s.ms > 0 ? s.ms.toFixed(1) : '—'
       speed.textContent = String(Math.round(s.speed)).padStart(2, '0')
@@ -165,6 +167,9 @@ export function Hud() {
   return (
     <div className="hud" ref={hud}>
       <output id="benchmark-results" className="benchmark-results" hidden aria-live="polite" />
+      <div className="recovery-hint glass" data-read="recovery" role="status" hidden>
+        Press <kbd>V</kbd> to right the rover
+      </div>
       <div className="route-title">
         <div className="eyebrow">
           <i /> WESTERN NEPAL · OPEN WORLD
