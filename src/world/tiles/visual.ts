@@ -79,7 +79,7 @@ export function makeTileVisual(data: TileData) {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3))
-  geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3, true))
+  geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 4, true))
   geometry.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2))
   geometry.setIndex(new THREE.BufferAttribute(data.indices, 1))
   const surface = new THREE.Mesh(geometry, tileMaterial)

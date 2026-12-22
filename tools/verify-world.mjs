@@ -6,6 +6,7 @@ const server = await createServer({ server: { middlewareMode: true }, appType: '
 try {
   const region = await server.ssrLoadModule('/src/world/region/index.ts')
   const terrain = await server.ssrLoadModule('/src/world/tiles/generate.ts')
+  const { makeTileVisual, disposeTileAssets } = await server.ssrLoadModule('/src/world/tiles/visual.ts')
   const { normalizeCheckpoint } = await server.ssrLoadModule('/src/systems/persistence/checkpoint.ts')
   assert.equal(region.WORLD_BOUNDS.maxX - region.WORLD_BOUNDS.minX, 4096)
   assert.equal(region.TILE_SIZE, 256)
@@ -134,10 +135,23 @@ try {
     'terrain triangle count must fall with distance LOD',
   )
   for (const tile of [nearLod, left, farLod]) {
+    // Inspect the actual renderer attribute, including the byte stride.
+    const visual = makeTileVisual(tile)
+    const ground = visual.group.getObjectByName('Elevation blended tile')
+    const color = ground.geometry.getAttribute('color')
+    assert.equal(color.count, ground.geometry.getAttribute('position').count)
+    assert.equal(color.itemSize, 4, 'terrain uses RGBA')
+    assert.equal(color.array.BYTES_PER_ELEMENT, 1, 'terrain uses one byte per channel')
+    assert.equal(color.normalized, true)
+    assert.ok(tile.colors.every((value, i) => i % 4 !== 3 || value === 255), 'solid terrain')
+    assert.equal(color.getX(0), tile.colors[0] / 255)
+    assert.equal(color.getW(0), 1)
+    visual.dispose()
     const instances = Object.values(tile.vegetation)
     assert.ok(instances.every((array) => array.length % 6 === 0), 'instance data uses six values per object')
     assert.equal(tile.vegetationCount, instances.reduce((sum, array) => sum + array.length / 6, 0))
   }
+  disposeTileAssets()
   assert.deepEqual(Array.from(left.positions), Array.from(deterministic.positions))
   assert.equal(left.vegetationCount, deterministic.vegetationCount)
   assert.ok(left.generationMs >= 0 && left.byteLength > 0)
@@ -151,7 +165,6 @@ try {
       ...Object.values(left.vegetation),
     ].reduce((sum, array) => sum + array.byteLength, 0)
   assert.equal(left.normals.length, left.positions.length)
-  assert.equal(left.colors.length, vertexCount * 3)
   assert.equal(left.uvs.length, vertexCount * 2)
   assert.ok(left.indices.every((index) => index < vertexCount))
   assert.equal(left.byteLength, transferredBytes)

@@ -61,7 +61,8 @@ function buildTerrain(ix: number, iz: number, lod: TileLod) {
     uvs.push(x * 0.04, z * 0.04)
     const river = riverAt(z),
       waterEdge = Math.abs(x - river.x) - river.halfWidth
-    colors.push(...groundColor(x, y, z, ny, nx, waterEdge, DEFAULT_SEED))
+    // Normalized bytes must occupy a full unorm8x4 vertex in WebGPU.
+    colors.push(...groundColor(x, y, z, ny, nx, waterEdge, DEFAULT_SEED), 255)
     const id = positions.length / 3 - 1
     lookup.set(key, id)
     return id

@@ -17,6 +17,7 @@ export interface TileData {
   lod: TileLod
   positions: Float32Array
   normals: Float32Array
+  /** Linear RGBA8, one opaque four-byte value per terrain vertex. */
   colors: Uint8Array
   uvs: Float32Array
   indices: Uint32Array
