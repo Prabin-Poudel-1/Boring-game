@@ -5,6 +5,7 @@ import { useGame } from './state/game'
 import { Masthead, Hud, CommandBar } from './ui/Hud'
 import { Menu } from './ui/Menu'
 import './ui/style.css'
+import './ui/dispatch.css'
 
 function App() {
   const canvas = useRef<HTMLCanvasElement>(null),

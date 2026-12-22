@@ -358,10 +358,26 @@ for (const town of settlements) {
   for (let i = 0; i < count; i++) {
     const angle = i * 2.399963229728653,
       ring = 40 + Math.sqrt(i) * 22
-    const x = town.x + Math.cos(angle) * ring,
-      z = town.z + Math.sin(angle) * ring
-    const near = nearestRoad(x, z, 100),
-      yaw = near ? near.dz + Math.PI * 0.5 : angle
+    // Search either side of the original site. Keep even the corners of a
+    // rotated house clear of the widest road and its two-metre shoulder.
+    const width = town.kind === 'valley' ? 12 : 10
+    const depth = town.kind === 'highland' ? 8 : 9
+    const radius = Math.hypot(width, depth) / 2
+    const setback = radius + Math.max(...roads.map(road => road.width)) / 2 + 2
+    let site: { x: number; z: number; yaw: number } | undefined
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const bearing = angle + Math.ceil(attempt / 2) * (attempt % 2 ? 0.065 : -0.065)
+      const x = town.x + Math.cos(bearing) * ring
+      const z = town.z + Math.sin(bearing) * ring
+      const near = nearestRoad(x, z, 100)
+      if (near && near.distance < setback) continue
+      if (buildings.some(b => Math.hypot(x - b.x, z - b.z) < radius + Math.hypot(b.width, b.depth) / 2 + 1))
+        continue
+      site = { x, z, yaw: near ? Math.atan2(x - near.x, z - near.z) : bearing }
+      break
+    }
+    if (!site) throw new Error('No clear house site in ' + town.name)
+    const { x, z, yaw } = site
     buildings.push({
       id: `${town.id}-house-${i + 1}`,
       settlementId: town.id,
@@ -370,8 +386,8 @@ for (const town of settlements) {
       x,
       z,
       y: heightAt(x, z),
-      width: town.kind === 'valley' ? 12 : 10,
-      depth: town.kind === 'highland' ? 8 : 9,
+      width,
+      depth,
       height: town.kind === 'valley' ? 7.4 : 6.4,
       yaw,
     })

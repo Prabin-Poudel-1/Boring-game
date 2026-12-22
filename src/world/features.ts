@@ -89,12 +89,12 @@ function gableRoof() {
   g.computeVertexNormals()
   return g
 }
-function buildingTransform(building: Building, yOffset: number, scale: THREE.Vector3, offsetZ = 0) {
+function buildingTransform(building: Building, yOffset: number, scale: THREE.Vector3, offsetZ = 0, offsetX = 0) {
   const object = new THREE.Object3D()
   object.position.set(
-    building.x + Math.sin(building.yaw) * offsetZ,
+    building.x + Math.sin(building.yaw) * offsetZ + Math.cos(building.yaw) * offsetX,
     building.y + yOffset,
-    building.z + Math.cos(building.yaw) * offsetZ,
+    building.z + Math.cos(building.yaw) * offsetZ - Math.sin(building.yaw) * offsetX,
   )
   object.rotation.y = building.yaw
   object.scale.copy(scale)
@@ -150,7 +150,7 @@ function createSettlementMeshes(scene: THREE.Scene) {
     const wall = new THREE.InstancedMesh(wallGeometry, wallMaterial, group.length),
       roof = new THREE.InstancedMesh(roofGeometry, roofMaterial, group.length)
     const door = new THREE.InstancedMesh(detailGeometry, trimMaterial, group.length),
-      windows = new THREE.InstancedMesh(detailGeometry, glassMaterial, group.length * 2)
+      windows = new THREE.InstancedMesh(detailGeometry, glassMaterial, group.length * 4)
     const color = new THREE.Color()
     group.forEach((b, i) => {
       wall.setMatrixAt(
@@ -176,17 +176,13 @@ function createSettlementMeshes(scene: THREE.Scene) {
         )
         door.setMatrixAt(i, m)
       }
-      for (let side = 0; side < 2; side++) {
-        const windowObject = new THREE.Object3D()
-        windowObject.position.set(
-          b.x + (side ? b.width * 0.25 : -b.width * 0.25),
-          b.y + b.height * 0.65,
-          b.z - b.depth * 0.5 - 0.07,
-        )
-        windowObject.rotation.y = b.yaw
-        windowObject.scale.set(b.width * 0.19, 1.05, 0.09)
-        windowObject.updateMatrix()
-        windows.setMatrixAt(i * 2 + side, windowObject.matrix)
+      for (let window = 0; window < 4; window++) {
+        const facade = window < 2 ? -1 : 1
+        const lateral = window % 2 ? 0.25 : -0.25
+        windows.setMatrixAt(i * 4 + window, buildingTransform(
+          b, b.height * 0.65, new THREE.Vector3(b.width * 0.19, 1.05, 0.09),
+          facade * (b.depth * 0.5 + 0.04), b.width * lateral,
+        ))
       }
       colliders.push({
         kind: 'building',
@@ -269,7 +265,7 @@ function createRoads(scene: THREE.Scene) {
           p.y + 0.11,
           p.z - nz * 0.085,
         )
-        indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
+        indices.push(k, k + 2, k + 1, k + 2, k + 3, k + 1)
         const end = sampleRoad(road, s + 6)
         marks.push(
           end.x + nx * 0.085,

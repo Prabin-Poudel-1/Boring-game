@@ -1,3 +1,4 @@
+import { installWorldFixture } from './world-fixture.mjs'
 // Runs the browser's Rapier world through Vite SSR with inline tile workers.
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -12,36 +13,7 @@ try {
     vite.ssrLoadModule('/src/world/region/index.ts'),
     vite.ssrLoadModule('/src/world/tiles/generate.ts'),
   ])
-  globalThis.Worker = class InlineTileWorker {
-    onmessage = null
-    onerror = null
-    closed = false
-    postMessage(request) {
-      setTimeout(() => {
-        if (this.closed) return
-        try {
-          this.onmessage?.({ data: { id: request.id, data: generateTile(request.ix, request.iz, request.lod) } })
-        } catch (error) {
-          this.onerror?.(error)
-        }
-      }, 0)
-    }
-    terminate() {
-      this.closed = true
-    }
-  }
-  const context = {
-    fillRect() {},
-    fillText() {},
-    beginPath() {},
-    stroke() {},
-    moveTo() {},
-    bezierCurveTo() {},
-  }
-  globalThis.document = {
-    createElement: () => ({ width: 0, height: 0, getContext: () => context }),
-  }
-
+  installWorldFixture(generateTile)
   sim = await TestWorld.create(new THREE.Scene())
   await sim.waitForSpawnTile()
   const spawn = sim.start

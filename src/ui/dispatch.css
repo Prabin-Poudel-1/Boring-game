@@ -1,0 +1,59 @@
+.navigator {
+  display: block;
+  width: 100%;
+  padding: 0 12px 9px;
+  text-align: left;
+  pointer-events: auto;
+}
+.navigator:hover { background: #37413a }
+.navigator .card-cap { padding: 0; color: var(--gold) }
+.nav-target { display: flex; align-items: center; gap: 6px; font: 600 22px/1.1 var(--cond) }
+.nav-target span { color: var(--gold); line-height: 1 }
+.nav-hint { display: block; margin: 4px 0 7px; font-size: 13px; color: #f6deb0 }
+.nav-status { display: block; color: var(--muted); font: 10px var(--mono) }
+.nav-status.warn { color: #ffac89 }
+.menu.jobs-dialog { width: min(520px, 94vw) }
+.dispatch { font-size: 14px }
+.career-strip, .service, .job-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.career-strip { padding: 14px 0; color: #c7cec3 }
+.career-strip strong { color: var(--gold); font: 600 16px var(--mono) }
+.receipt { color: #b5d9a4; margin-bottom: 10px }
+.job-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
+.job-list button, .service-actions button {
+  background: #2c352f;
+  border: 1px solid #535f50;
+  border-radius: 5px;
+  padding: 12px;
+}
+.job-list button { min-width: 0; text-align: left }
+.job-list button:enabled { border-color: #bea16f }
+.job-list button:enabled:hover, .service-actions button:enabled:hover { background: #39453b }
+.job-list button > span:last-child { text-align: right; white-space: nowrap; color: var(--gold) }
+.job-list b { display: block; color: #f2efe4; margin-top: 3px }
+.dispatch button:disabled { cursor: default; opacity: 0.76 }
+.job-summary { display: grid; min-width: 0; gap: 4px; white-space: normal }
+.job-summary strong { font: 600 23px/1 var(--cond) }
+.job-summary > span, .service span, .dispatch p, .cancel-job, .stops { color: #bac3b8 }
+.stops { padding-left: 20px; line-height: 1.8 }
+.stops [aria-current] { color: #ffda94 }
+.cancel-job { width: 100%; margin-top: 10px }
+.dispatch p { line-height: 1.45 }
+.service { border-top: 1px solid var(--line); padding: 12px 0 }
+.service span { font: 11px var(--mono) }
+.service-actions { display: flex; gap: 6px; margin-bottom: 8px }
+.service-actions button { flex: 1; padding: 10px 4px; font-size: 13px }
+@media(max-width: 1020px) {
+  .shortcuts span:nth-child(n+3) { display: none }
+}
+@media(max-width: 660px) {
+  .navigator { padding: 0 8px 6px }
+  .nav-status { font-size: 9px }
+  .nav-target { font-size: 18px }
+  .nav-hint { font-size: 12px }
+  .jobs-dialog section { padding: 14px }
+}

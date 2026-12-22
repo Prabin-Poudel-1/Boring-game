@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Phase 3 adds a 240 Hz substepped 6-DOF vehicle simulation (`src/engine/vehicle/`) on top of the deterministic, finite 4 × 4 km region inspired by Nepal's Kali Gandaki valley and Annapurna foothills. One world unit is one metre; X/Z span −2,048 to +2,048 m. The world is fictional and locally generated. It does not read external map data.
+Phase 4 layers paid jobs and persistent vehicle condition onto the 240 Hz substepped 6-DOF vehicle simulation (`src/engine/vehicle/`) on top of the deterministic, finite 4 × 4 km region inspired by Nepal's Kali Gandaki valley and Annapurna foothills. One world unit is one metre; X/Z span −2,048 to +2,048 m. The world is fictional and locally generated. It does not read external map data.
 
 ## Module ownership
 
@@ -18,6 +18,7 @@ Phase 3 adds a 240 Hz substepped 6-DOF vehicle simulation (`src/engine/vehicle/`
 | `world/region` | Seeded height, road graph, settlements, buildings, river and landmark data shared by rendering, map and physics |
 | `world/tiles` | Worker-based terrain/vegetation generation, LOD selection, Rapier terrain mesh ownership and streamed resource disposal |
 | `world/features.ts` | Instanced roadside vegetation, building visuals, road ribbons, bridge, river, terraces and static feature colliders |
+| `gameplay/missions` | Road stops, navigation, career rules, service prices, drive adapter and destination marker |
 | `systems/persistence` | Validated, versioned local checkpoints in IndexedDB, including Phase 1 save migration |
 | `systems/audio` | Gesture-enabled synthesized engine and environmental sound |
 | `ui` and `state` | HUD, route maps, menus, discrete settings and sampled telemetry outside the per-frame React render path |
@@ -44,14 +45,22 @@ The 81-tile resident target is a scene budget, not a measured mobile guarantee. 
 
 The renderer attempts WebGPU and falls back to WebGL 2. `?backend=webgl` forces the fallback for verification. PBR terrain and feature surfaces use a directional sun, a local shadow map, atmospheric haze and restrained tone mapping. High, Balanced and Low modes cap pixel ratio; Adaptive adjusts that cap over time.
 
-Keyboard input updates held commands. The game loop runs fixed physics ticks at 60 Hz with at most six catch-up steps per rendered frame, while rendering interpolates previous/current poses. Escape pauses. Hidden pages stop updates and reset the clock on resume. The topographic map draws from shared road and river data and resizes in world metres. Its full map route line is the procedural road network rather than a player mission route.
+Keyboard input updates held commands. The game loop runs fixed physics ticks at 60 Hz with at most six catch-up steps per rendered frame, while rendering interpolates previous/current poses. Escape pauses. Hidden pages stop updates and reset the clock on resume. The topographic map draws from shared road and river data and resizes in world metres. Both maps overlay the selected road segment and current target. New subscribers receive the latest sample immediately so the paused map opens at the current location.
+
+## Career simulation
+
+`Career` owns accepted work, the next required stop, money, unlocks and vehicle condition. `routes.ts` samples road distances to build the itinerary. On the assigned road the arrow looks 25 metres ahead or behind along the road. Off route it indicates the destination directly. The map highlights the contract segment. The marker uses a single reusable depth-tested sprite.
+
+At 60 Hz the drive adapter applies an engine power limit, advances Rapier, then measures actual displacement, velocity and abrupt velocity changes. Tank consumption is scaled for short journeys. A half-second cooldown groups impact impulses. Damage reduces forward power by up to 60%. With no fuel both drive directions are disabled. The vehicle can still coast and brake. Free camera, pause and benchmark driving bypass career simulation.
+
+A stop requires one continuous second within 14 horizontal metres, five vertical metres and 0.8 m/s. Advancing past the last stop clears the assignment and credits the payout in one synchronous tick. Completing earlier contracts again earns money without advancing the unlock count. Paused menu actions use the same command validation as the simulation. React renders service changes only in the open panel. The driving HUD reads sampled snapshots.
 
 ## Persistence and lifetime
 
-One validated checkpoint is written locally in IndexedDB. A Phase 1 checkpoint keeps its local X/Z, heading and trip distance, while its height is recalculated on Phase 2 terrain. Restored positions must be finite and inside the new region. Data remains browser-origin-specific.
+Version 4 stores the pose and career together in one IndexedDB write. The decoder validates bounds, capacity, route unlock and stop index before applying either part. Older records receive a fresh career. Loading waits for the destination collision tile. Partial dwell time and impact cooldown are transient. A Phase 1 checkpoint keeps its local X/Z, heading and trip distance, while its height is recalculated on Phase 2 terrain. Restored positions must be finite and inside the new region. Data remains browser-origin-specific.
 
 Simulation teardown cancels frames, removes input/listener subscriptions, terminates tile workers, unloads colliders, disposes tile geometry and shared instanced resources, frees Rapier memory and closes audio. Initialization paths release resources if the owning view is removed before setup finishes.
 
 ## Extension points and constraints
 
-Region graph data, tile data, physics ownership and presentation are separate so future chunks can be streamed without rewriting UI. A future multiplayer input adapter can feed a tick-indexed command boundary, but the current client remains authoritative and has no networking, replication or reconciliation. Geographic imports, terrain streaming beyond this bounded region, advanced vehicle dynamics, missions, traffic and dynamic weather remain later phases.
+Region graph data, tile data, physics ownership and presentation are separate so future chunks can be streamed without rewriting UI. A future multiplayer input adapter can feed a tick-indexed command boundary, but the current client remains authoritative and has no networking, replication or reconciliation. Geographic imports, terrain streaming beyond this bounded region, traffic and dynamic weather remain later phases.

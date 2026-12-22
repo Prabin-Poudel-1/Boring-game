@@ -4,7 +4,10 @@ import type { DriveMode, VehiclePresetId } from '../engine/vehicle/types'
 import { Icon } from './Icon'
 import type { Simulation } from '../engine/Simulation'
 import { RouteMap } from './RouteMap'
+import { Dispatch } from './Dispatch'
+
 const bindings = [
+  ['J', 'Jobs and roadside service'],
   ['W / ↑', 'Move forward'],
   ['S / ↓', 'Reverse or move back'],
   ['A D / ← →', 'Steer or strafe'],
@@ -28,7 +31,10 @@ export function Menu({ engine }: { engine: Simulation | null }) {
   useEffect(() => {
     const d = dialog.current
     if (d && s.panel && !d.open) d.showModal()
-    if (d && !s.panel && d.open) d.close()
+    if (d && !s.panel && d.open) {
+      d.close()
+      document.getElementById('world-view')?.focus({ preventScroll: true })
+    }
   }, [s.panel])
   function close() {
     useGame.setState({ panel: null, saveMessage: '' })
@@ -36,7 +42,7 @@ export function Menu({ engine }: { engine: Simulation | null }) {
   return (
     <dialog
       ref={dialog}
-      className={'menu ' + (s.panel === 'map' ? 'map-dialog' : '')}
+      className={'menu ' + (s.panel === 'map' ? 'map-dialog' : s.panel === 'jobs' ? 'jobs-dialog' : '')}
       onCancel={(e) => {
         e.preventDefault()
         close()
@@ -59,13 +65,14 @@ export function Menu({ engine }: { engine: Simulation | null }) {
                   ? 'Settings'
                   : s.panel === 'map'
                     ? 'Kali Gandaki Region'
-                    : 'Simulation paused'}
+                    : s.panel === 'jobs' ? 'Jobs & service' : 'Simulation paused'}
             </h2>
           </div>
           <button onClick={close} className="icon-btn" aria-label="Close menu">
             <Icon name="close" />
           </button>
         </div>
+        {s.panel === 'jobs' && <Dispatch engine={engine} />}
         {s.panel === 'map' && (
           <div className="map-body">
             <RouteMap full />
@@ -79,6 +86,9 @@ export function Menu({ engine }: { engine: Simulation | null }) {
             <button className="main-action" onClick={close}>
               <Icon name="play" />
               Resume driving
+            </button>
+            <button className="return-road" style={{ marginTop: 12 }} onClick={() => useGame.setState({ panel: 'jobs', saveMessage: '' })}>
+              <Icon name="layers" /> Jobs &amp; roadside service <kbd>J</kbd>
             </button>
             <div className="menu-grid">
               <button onClick={() => useGame.setState({ panel: 'settings', saveMessage: '' })}>

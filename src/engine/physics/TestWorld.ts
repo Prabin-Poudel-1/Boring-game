@@ -225,6 +225,14 @@ export class TestWorld {
     this.stream?.update(p.x, p.z)
   }
 
+  async restoreCheckpoint(pose: Pose) {
+    // Worker completions reconcile the stream against the vehicle position.
+    // Move that anchor before waiting, while the simulation clock is stopped.
+    this.setFreeCamera(false)
+    this.restore(pose)
+    await this.waitForSpawnTile()
+  }
+
   resetToSpawn(spawn: Spawn = this.start) {
     this.freeCamera = false
     this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true)

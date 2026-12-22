@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { telemetry, useGame, switchCamera, togglePanel, CAMERA_LABELS } from '../state/game'
+import { Navigator } from './Dispatch'
 import { RouteMap } from './RouteMap'
 import { Icon } from './Icon'
 import { nearestRoad, settlements } from '../world/region'
@@ -21,7 +22,7 @@ export function Masthead({ sound }: { sound: () => void }) {
       </div>
       <div className="build-mark">
         <span className="chipdot" />
-        VEHICLE SIM <b>/</b> PHASE 03
+        KALI GANDAKI <b>/</b> CAREER
       </div>
       <nav aria-label="Simulation controls">
         <button
@@ -254,12 +255,7 @@ export function Hud() {
         </dl>
       </div>
       <div className="navigation glass">
-        <div className="card-cap">
-          <span>
-            <Icon name="map" size={14} /> REGION MAP
-          </span>
-          <em>N ↑</em>
-        </div>
+        <Navigator />
         <div className="map-wrap">
           <RouteMap />
         </div>

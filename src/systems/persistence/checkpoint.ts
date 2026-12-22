@@ -1,3 +1,4 @@
+import { initialProgress, validateProgress, type Progress } from '../../gameplay/missions/Career'
 import type { Pose } from '../../engine/physics/TestWorld'
 import type { DriveMode, VehiclePresetId } from '../../engine/vehicle/types'
 import { heightAt, WORLD_BOUNDS } from '../../world/region'
@@ -8,6 +9,7 @@ const VALID_PRESETS = new Set<VehiclePresetId>(['utility', 'expedition', 'rally'
 export interface StoredCheckpoint {
   version: number
   pose: Pose
+  progress?: Progress
 }
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -32,12 +34,12 @@ function validPosition(pose: Pose, minimumHeight: number): boolean {
   )
 }
 
-export async function saveCheckpoint(pose: Pose) {
+export async function saveCheckpoint(pose: Pose, progress: Progress) {
   const db = await openDatabase()
   try {
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction('saves', 'readwrite')
-      transaction.objectStore('saves').put({ version: 3, pose }, 'checkpoint')
+      transaction.objectStore('saves').put({ version: 4, pose, progress }, 'checkpoint')
       transaction.oncomplete = () => resolve()
       transaction.onabort = transaction.onerror = () => reject(transaction.error)
     })
@@ -49,7 +51,7 @@ export async function saveCheckpoint(pose: Pose) {
 export function normalizeCheckpoint(record: StoredCheckpoint | undefined): Pose | undefined {
   if (!record) return
   const pose = record.pose
-  if (!pose || ![1, 2, 3].includes(record.version) || !validPosition(pose, -100))
+  if (!pose || ![1, 2, 3, 4].includes(record.version) || !validPosition(pose, -100))
     throw new Error('Invalid checkpoint')
   if (record.version === 1) {
     const migrated: Pose = {
@@ -69,7 +71,14 @@ export function normalizeCheckpoint(record: StoredCheckpoint | undefined): Pose 
   return { ...pose, driveMode, presetId }
 }
 
-export async function readCheckpoint(): Promise<Pose | undefined> {
+export function decodeSave(record: StoredCheckpoint | undefined) {
+  const pose = normalizeCheckpoint(record)
+  if (!record || !pose) return
+  if (record.version === 4 && !record.progress) throw new Error('Missing career')
+  return { pose, progress: record.version === 4 ? validateProgress(record.progress!) : initialProgress() }
+}
+
+export async function readCheckpoint() {
   const db = await openDatabase()
   try {
     const record = await new Promise<StoredCheckpoint | undefined>((resolve, reject) => {
@@ -77,7 +86,7 @@ export async function readCheckpoint(): Promise<Pose | undefined> {
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
-    return normalizeCheckpoint(record)
+    return decodeSave(record)
   } finally {
     db.close()
   }

@@ -9,7 +9,10 @@ import { GameLoop } from './GameLoop'
 import { loadTestRover, type RoverVisual } from '../gameplay/vehicles/testRover'
 import { DustParticles } from '../gameplay/vehicles/dust'
 import { interpolateVehiclePose } from './vehicle/pose'
-import { DATUM_METRES } from '../config/simulation'
+import { createWaypoint, placeWaypoint } from '../gameplay/missions/Waypoint'
+import { drive } from '../gameplay/missions/drive'
+import { Career, type Command } from '../gameplay/missions/Career'
+import { DATUM_METRES, FIXED_STEP } from '../config/simulation'
 import { telemetry, useGame } from '../state/game'
 import { Soundscape } from '../systems/audio/Soundscape'
 import { readCheckpoint, saveCheckpoint } from '../systems/persistence/checkpoint'
@@ -17,6 +20,8 @@ import { nearestRoad, roads, sampleRoad } from '../world/region'
 import type { VehiclePresetId } from './vehicle/types'
 
 export class Simulation {
+  private sign = createWaypoint()
+  private career = new Career()
   private viewport: Viewport
   private physics?: TestWorld
   private rover?: RoverVisual
@@ -44,6 +49,7 @@ export class Simulation {
 
   constructor(canvas: HTMLCanvasElement) {
     this.viewport = new Viewport(canvas)
+    this.viewport.scene.add(this.sign)
     this.controls = new Controls(canvas, {
       onReturnToRoad: () => this.returnToRoad(),
       onCycleDriveMode: () => this.cycleDriveMode(),
@@ -80,7 +86,10 @@ export class Simulation {
       })
       this.refresh(true)
       this.unsubscribe = useGame.subscribe((s, p) => {
-        if (s.panel !== p.panel) this.syncLoop()
+        if (s.panel !== p.panel || s.restoring !== p.restoring) {
+          this.syncLoop()
+          if (s.panel) this.sample()
+        }
         if (s.quality !== p.quality) this.refresh(false)
         if (s.headlights !== p.headlights) this.rover?.setHeadlights(s.headlights)
         if (s.vehiclePreset !== p.vehiclePreset) this.setVehiclePreset(s.vehiclePreset)
@@ -100,7 +109,7 @@ export class Simulation {
     this.controls.clear()
     this.smoother.reset()
     this.monitor.reset()
-    if (useGame.getState().panel || document.hidden) {
+    if (useGame.getState().panel || useGame.getState().restoring || document.hidden) {
       this.loop.stop()
       this.sound.update(0, false)
     } else {
@@ -144,15 +153,16 @@ export class Simulation {
         handbrake: this.controls.handbrake,
         boost: this.controls.boost,
       },
-      1 / 60,
+      FIXED_STEP,
     )
-    this.physics?.step({
-      forward: smoothed.forward,
-      steer: smoothed.steer,
-      boost: smoothed.boost,
-      brake: smoothed.brake > 0.15,
-      handbrake: smoothed.handbrake,
-    })
+    const input = { ...smoothed, brake: smoothed.brake > 0.15 }
+    if (this.benchmark) this.physics!.step(input)
+    else drive(this.physics!, this.career, input)
+  }
+
+  careerCommand(command: Command) {
+    if (!this.physics || useGame.getState().restoring || !this.career.command(command)) return
+    this.sample()
   }
 
   private render(dt: number, alpha: number, snap: boolean) {
@@ -166,6 +176,7 @@ export class Simulation {
     this.rover!.update(vTel)
     this.dust?.update(vTel, dt)
     this.rig.update(dt, s.camera, interp.position, interp.heading, this.controls, p, snap)
+    placeWaypoint(this.sign, this.career.waypoint, this.rig.camera.position)
     this.viewport.resolution(this.monitor.pixelRatio(s.quality))
     this.viewport.draw(
       this.rig.camera,
@@ -183,6 +194,10 @@ export class Simulation {
       vTel = p.vehicleTelemetry(),
       eye = useGame.getState().camera === 'Free' ? this.rig.camera.position : p.position
     telemetry.publish({
+      progress: this.career.snapshot(),
+      notice: this.career.message,
+      vehicleX: p.position.x,
+      vehicleZ: p.position.z,
       fps: this.monitor.fps,
       ms: this.monitor.ms,
       speed: vTel.speedKmh,
@@ -282,6 +297,7 @@ export class Simulation {
 
   recoverVehicle() {
     if (!this.physics) return
+    this.career.resetMotion()
     this.physics.recoverVehicle()
     this.dust?.clear()
     this.refresh(true)
@@ -328,14 +344,17 @@ export class Simulation {
     useGame.setState({ restoring: true, saveMessage: '' })
     try {
       if (action === 'save') {
-        await saveCheckpoint(this.physics.snapshot())
+        await saveCheckpoint(this.physics.snapshot(), this.career.snapshot())
         useGame.setState({ saveMessage: 'Checkpoint saved on this device.' })
       } else {
-        const pose = await readCheckpoint()
+        const save = await readCheckpoint()
         if (this.closed) return
-        if (pose) {
-          this.physics.restore(pose)
+        if (save) {
+          await this.physics.restoreCheckpoint(save.pose)
+          if (this.closed) return
+          this.career.restore(save.progress)
           useGame.setState({
+            camera: 'Follow',
             driveMode: this.physics.driveMode,
             vehiclePreset: this.physics.presetId,
             panel: null,
@@ -352,7 +371,8 @@ export class Simulation {
   }
 
   returnToRoad() {
-    if (!this.physics) return
+    if (!this.physics || useGame.getState().restoring) return
+    this.career.resetMotion()
     this.physics.resetToSpawn()
     this.dust?.clear()
     useGame.setState({ camera: 'Follow', panel: null })

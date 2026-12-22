@@ -38,11 +38,19 @@ export class Controls {
     window.addEventListener(
       'keydown',
       (event) => {
-        if (event.metaKey || event.ctrlKey || event.altKey || !useGame.getState().ready) return
+        if (event.metaKey || event.ctrlKey || event.altKey || !useGame.getState().ready || useGame.getState().restoring) return
         const panel = useGame.getState().panel
         if (event.code === 'Escape') {
           event.preventDefault()
           if (!event.repeat) panel ? useGame.setState({ panel: null }) : togglePanel('pause')
+          return
+        }
+        if (event.code === 'KeyJ' && (!panel || panel === 'jobs')) {
+          if (!event.repeat) togglePanel('jobs')
+          return
+        }
+        if (event.code === 'KeyM' && (!panel || panel === 'map')) {
+          if (!event.repeat) togglePanel('map')
           return
         }
         if (panel || (event.code === 'Space' && event.target instanceof HTMLButtonElement)) return
@@ -57,7 +65,6 @@ export class Controls {
         }
         if (event.repeat) return
         if (event.code === 'KeyC') switchCamera()
-        if (event.code === 'KeyM') togglePanel('map')
         if (event.code === 'KeyH') useGame.setState((s) => ({ diagnostics: !s.diagnostics }))
         if (event.code === 'KeyG') this.callbacks.onCycleDriveMode?.()
         if (event.code === 'KeyV') this.callbacks.onRecoverVehicle?.()

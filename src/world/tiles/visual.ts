@@ -1,13 +1,46 @@
 import * as THREE from 'three'
 import type { TileData, Species } from './types'
 
-const pine = new THREE.ConeGeometry(1, 1, 6)
+// Share the trunk and whorls in one geometry per LOD to retain instancing.
+function conifer(tiers: number, sides: number) {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = []
+  function layer(base: number, top: number, radius: number, phase: number, color: string, trunk = false) {
+    const tint = new THREE.Color(color)
+    const start = positions.length / 3
+    for (let i = 0; i < sides; i++) {
+      const a = phase + Math.PI * 2 * i / sides
+      const r = radius * (trunk ? 1 : 0.94 + 0.13 * Math.sin(i * 13.6 + phase))
+      const x = Math.cos(a) * r, z = Math.sin(a) * r
+      positions.push(x, base + (trunk ? 0 : Math.sin(i * 3 + phase) * 0.035), z)
+      positions.push(trunk ? x * 0.65 : 0, top, trunk ? z * 0.65 : 0)
+      colors.push(tint.r * 0.65, tint.g * 0.65, tint.b * 0.65, tint.r, tint.g, tint.b)
+      const k = start + i * 2, next = start + ((i + 1) % sides) * 2
+      indices.push(k, k + 1, next)
+      if (trunk) indices.push(next, k + 1, next + 1)
+      else if (i > 0 && i < sides - 1) indices.push(start, k, next)
+    }
+  }
+  layer(-0.57, -0.06, 0.043, 0, '#73573c', true)
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1)
+    layer(-0.34 + 0.52 * t, 0.12 + 0.38 * t, 0.46 - t * 0.25, i * 2.4,
+      i === 0 ? '#365648' : i === tiers - 1 ? '#70865f' : '#506d53')
+  }
+  const shape = new THREE.BufferGeometry()
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  shape.setIndex(indices)
+  shape.computeVertexNormals()
+  return shape
+}
+const pine = conifer(4, 8)
+const distantPine = conifer(2, 5)
 const shrub = new THREE.IcosahedronGeometry(1, 1)
 const grass = new THREE.ConeGeometry(1, 1, 3)
 const rock = new THREE.IcosahedronGeometry(1, 0)
 const geometries: Record<Species, THREE.BufferGeometry> = { pine, shrub, grass, rock }
 const materials: Record<Species, THREE.MeshStandardMaterial> = {
-  pine: new THREE.MeshStandardMaterial({ color: '#637259', roughness: 0.98, flatShading: true }),
+  pine: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98, flatShading: true }),
   shrub: new THREE.MeshStandardMaterial({ color: '#859260', roughness: 1, flatShading: true }),
   grass: new THREE.MeshStandardMaterial({
     color: '#9b9865',
@@ -38,7 +71,8 @@ export function makeTileVisual(data: TileData) {
       count = values.length / stride
     for (let offset = 0; offset < count; offset += batchMax) {
       const n = Math.min(batchMax, count - offset)
-      const mesh = new THREE.InstancedMesh(geometries[species], materials[species], n)
+      const shape = species === 'pine' && data.lod > 0 ? distantPine : geometries[species]
+      const mesh = new THREE.InstancedMesh(shape, materials[species], n)
       const transform = new THREE.Object3D(),
         shade = new THREE.Color()
       for (let i = 0; i < n; i++) {
@@ -80,5 +114,6 @@ const tileMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughn
 export function disposeTileAssets() {
   for (const geometry of Object.values(geometries)) geometry.dispose()
   for (const material of Object.values(materials)) material.dispose()
+  distantPine.dispose()
   tileMaterial.dispose()
 }

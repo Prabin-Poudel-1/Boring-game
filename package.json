@@ -10,7 +10,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "verify:physics": "node tools/verify-physics.mjs",
     "verify:world": "node tools/verify-world.mjs",
-    "verify:vehicle": "node tools/verify-vehicle.mjs"
+    "verify:vehicle": "node tools/verify-vehicle.mjs",
+    "verify:career": "node tools/verify-career.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

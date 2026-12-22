@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { heightAt, riverAt, roads, settlements, landmarks, WORLD_BOUNDS } from '../world/region'
 import { field, ramp } from '../world/tiles/field'
 import { telemetry, useGame } from '../state/game'
+import { destination, jobFor, type Assignment } from '../gameplay/missions/routes'
 import { Icon } from './Icon'
 
 const SIZE = 640
@@ -90,6 +91,7 @@ function drawMap(
   player: { x: number; z: number; heading: number },
   zoom: number,
   full: boolean,
+  active: Assignment | null,
 ) {
   const ctx = canvas.getContext('2d')!
   const w = canvas.width,
@@ -162,6 +164,38 @@ function drawMap(
     ctx.fillStyle = '#d8ded0'
     ctx.fill()
   }
+  if (active) {
+    const job = jobFor(active.id)!
+    const target = destination(active)
+    const project = (point: { x: number; z: number }) => xy(point.x, point.z, w, h, scale, cx, cz)
+    const start = job.stops[0]
+    const end = job.stops.at(-1)!
+    const from = project(start)
+    ctx.save()
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    ctx.moveTo(from.x, from.y)
+    for (const point of job.road.points) {
+      if (point.s <= start.s || point.s >= end.s) continue
+      const at = project(point)
+      ctx.lineTo(at.x, at.y)
+    }
+    const to = project(end)
+    ctx.lineTo(to.x, to.y)
+    ctx.strokeStyle = '#112d29'
+    ctx.lineWidth = 8
+    ctx.stroke()
+    ctx.strokeStyle = '#82ead3'
+    ctx.lineWidth = 4
+    ctx.stroke()
+    const pin = project(target)
+    ctx.beginPath()
+    ctx.arc(pin.x, pin.y, 13, 0, Math.PI * 2)
+    ctx.lineWidth = 5
+    ctx.strokeStyle = '#ffe09c'
+    ctx.stroke()
+    ctx.restore()
+  }
   if (full) {
     const p = xy(player.x, player.z, w, h, scale, 0, 0)
     ctx.save()
@@ -202,11 +236,13 @@ export function RouteMap({ full = false }: { full?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null),
     scaleRef = useRef<HTMLElement>(null)
   const [zoom, setZoom] = useState(1)
+  const active = useRef<Assignment | null>(null)
   const player = useRef({ x: 650, z: 1350, heading: 0 })
   useEffect(() => {
-    const render = () => ref.current && drawMap(ref.current, player.current, zoom, full)
+    const render = () => ref.current && drawMap(ref.current, player.current, zoom, full, active.current)
     render()
     return telemetry.subscribe((sample) => {
+      active.current = sample.progress.active
       player.current = { x: sample.x, z: sample.z, heading: sample.viewHeading }
       render()
     })

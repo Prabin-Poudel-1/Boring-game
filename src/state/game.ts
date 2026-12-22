@@ -1,7 +1,8 @@
+import type { Progress } from '../gameplay/missions/Career'
 import { create } from 'zustand'
 import type { DriveMode, GearState, SurfaceKind, VehiclePresetId } from '../engine/vehicle/types'
 
-export type Panel = 'pause' | 'settings' | 'controls' | 'map'
+export type Panel = 'pause' | 'settings' | 'controls' | 'map' | 'jobs'
 export type CameraMode = 'Follow' | 'ChaseFar' | 'Hood' | 'Wheel' | 'Free'
 export type Quality = 'Adaptive' | 'High' | 'Balanced' | 'Low'
 
@@ -21,7 +22,7 @@ export const useGame = create(() => ({
   backend: 'Starting',
   camera: 'Follow' as CameraMode,
   panel: null as Panel | null,
-  diagnostics: true,
+  diagnostics: false,
   quality: 'Adaptive' as Quality,
   audio: false,
   headlights: false,
@@ -52,6 +53,10 @@ export interface WheelReadout {
 
 // Sampled UI telemetry, independent of React and the authoritative simulation.
 export interface Readout {
+  progress: Progress
+  notice: string
+  vehicleX: number
+  vehicleZ: number
   fps: number
   ms: number
   speed: number
@@ -90,14 +95,17 @@ export interface Readout {
 }
 type Subscriber = (sample: Readout) => void
 const subscribers = new Set<Subscriber>()
+let latest: Readout | undefined
 export const telemetry = {
   subscribe(fn: Subscriber) {
     subscribers.add(fn)
+    if (latest) fn(latest)
     return () => {
       subscribers.delete(fn)
     }
   },
   publish(sample: Readout) {
+    latest = sample
     for (const fn of subscribers) fn(sample)
   },
 }

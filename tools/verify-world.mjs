@@ -35,6 +35,9 @@ try {
   const settlementIds = new Set(region.settlements.map((town) => town.id))
   assert.equal(new Set(region.buildings.map((building) => building.id)).size, region.buildings.length)
   for (const building of region.buildings) {
+    const near = region.nearestRoad(building.x, building.z, 24)
+    const radius = Math.hypot(building.width, building.depth) / 2
+    assert.ok(!near || near.distance >= near.road.width / 2 + radius + 2, building.id + ' blocks road')
     assert.ok(settlementIds.has(building.settlementId), building.id + ' references a settlement')
     assert.ok([building.x, building.y, building.z, building.yaw].every(Number.isFinite))
     assert.ok(building.width > 0 && building.depth > 0 && building.height > 0)
