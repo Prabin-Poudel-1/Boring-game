@@ -6,6 +6,8 @@ import { Masthead, Hud, CommandBar } from './ui/Hud'
 import { Menu } from './ui/Menu'
 import './ui/style.css'
 import './ui/dispatch.css'
+import './ui/trail.css'
+import { StopPrompt } from './ui/TrailMap'
 
 function App() {
   const canvas = useRef<HTMLCanvasElement>(null),
@@ -44,6 +46,7 @@ function App() {
         />
         <div className="world-shade" />
         <Hud />
+        {ready && <StopPrompt interact={() => engine.current?.interact()} />}
         {!ready && (
           <div className="boot">
             <div className="eyebrow">

@@ -1,8 +1,9 @@
+import type { StopId } from '../gameplay/activities/stops'
 import type { Progress } from '../gameplay/missions/Career'
 import { create } from 'zustand'
 import type { DriveMode, GearState, SurfaceKind, VehiclePresetId } from '../engine/vehicle/types'
 
-export type Panel = 'pause' | 'settings' | 'controls' | 'map' | 'jobs'
+export type Panel = 'pause' | 'settings' | 'controls' | 'map' | 'jobs' | 'activity'
 export type CameraMode = 'Follow' | 'ChaseFar' | 'Hood' | 'Wheel' | 'Free'
 export type Quality = 'Adaptive' | 'High' | 'Balanced' | 'Low'
 
@@ -21,6 +22,8 @@ export const useGame = create(() => ({
   error: '',
   backend: 'Starting',
   camera: 'Follow' as CameraMode,
+  activity: null as StopId | null,
+  guide: null as StopId | null,
   panel: null as Panel | null,
   diagnostics: false,
   quality: 'Adaptive' as Quality,
@@ -53,6 +56,8 @@ export interface WheelReadout {
 
 // Sampled UI telemetry, independent of React and the authoritative simulation.
 export interface Readout {
+  nearby: StopId | null
+  parked: boolean
   progress: Progress
   notice: string
   vehicleX: number

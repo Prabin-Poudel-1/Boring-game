@@ -1,0 +1,153 @@
+.stop-prompt {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 17px;
+  display: grid;
+  gap: 3px;
+  color: #fff4dc;
+  background: #18231eee;
+  border-radius: 6px;
+  border: 1px solid #dab577b3;
+  box-shadow: 0 3px 15px #0003;
+  white-space: nowrap;
+  text-align: center;
+}
+.stop-prompt[hidden] { display: none }
+.stop-prompt strong { font: 700 21px/1 var(--cond) }
+.stop-prompt span { color: #ffd797; font: 600 12px var(--mono) }
+.menu.map-dialog { width: min(96vw, 940px); max-height: 95dvh }
+.map-dialog section { padding: 18px }
+.trail-map {
+  display: grid;
+  grid-template-columns: 1fr 252px;
+  align-items: center;
+  gap: 18px;
+  padding-top: 14px;
+}
+.atlas { position: relative; width: 100%; max-width: 74vh; margin: auto }
+.atlas .map-legend { bottom: 10px; left: auto; right: 10px; gap: 6px; font-size: 11px }
+.atlas .map-scale { bottom: 10px; left: 10px; right: auto; font-size: 10px }
+.atlas .legend-town { background: transparent; border: 1px solid white; width: 12px; height: 12px }
+.archery { --badge: #ffb193 }
+.water { --badge: #8cddd9 }
+.market { --badge: #ffcf7b }
+.trail-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: clamp(28px, 4vw, 39px);
+  aspect-ratio: 1;
+  padding: 4px;
+  background: #1c2926;
+  border: 2px solid var(--badge);
+  border-radius: 50%;
+  color: var(--badge);
+  box-shadow: 0 2px 6px #15231c99;
+}
+.trail-pin[aria-pressed=true] { background: var(--badge); color: #18251f; z-index: 1; outline: 2px solid #17271d }
+.trail-pin b {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  background: #b9e9a6;
+  color: #15251c;
+  font: bold 12px/16px Arial;
+  width: 16px;
+  border-radius: 50%;
+}
+.stamp-total, .score {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 15px;
+}
+.stamp-total b, .score b { color: var(--gold); font: 600 12px var(--mono) }
+.trail-rows { display: grid; gap: 2px; margin: 12px 0 }
+.trail-rows button {
+  justify-content: flex-start;
+  padding: 6px 9px;
+  border-radius: 4px;
+  font-size: 14px;
+}
+.trail-rows button:hover { color: var(--badge) }
+.trail-rows button[aria-pressed=true] { background: #414e42 }
+.trail-rows svg { color: var(--badge); width: 18px; height: 18px }
+.trail-rows small { margin-left: auto; font: 11px var(--mono); color: #d5dacd }
+.trail-pick { min-height: 161px; padding-top: 13px; border-top: 1px solid var(--line) }
+.trail-pick .eyebrow { font-size: 10px; color: var(--gold); letter-spacing: 1px; text-transform: uppercase }
+.trail-pick strong, .result strong { display: block; margin: 5px 0 1px; font: 700 25px/1.1 var(--cond) }
+.trail-pick span, .result span { color: #ccd4c5; font-size: 14px }
+.trail-pick .main-action, .result .main-action { margin-top: 12px }
+.guide-btn { font-size: 14px; width: 100%; padding: 10px 0 0 }
+.menu.activity-dialog { width: min(486px, 94vw); max-height: 95dvh }
+.activity .stamp-total { margin: 15px 0 10px }
+.activity p, .trail-pick p { font-size: 15px; line-height: 1.4; color: #d0d9d1; margin: 10px 0 16px }
+.range { width: 100%; border-radius: 6px; padding: 0; overflow: hidden; cursor: crosshair; display: block }
+.range:hover { filter: none }
+.range svg { display: block; width: 100% }
+.activity button:disabled { opacity: 1; cursor: default }
+.score { margin: 13px 0 0; font-size: 14px }
+.score + button { margin-top: 12px }
+.canals {
+  margin: 18px auto;
+  width: min(88%, 35vh, 314px);
+  display: grid;
+  gap: 2px;
+  position: relative;
+}
+.canals button {
+  position: relative;
+  background: #464e3c;
+  border-radius: 5px;
+  aspect-ratio: 1;
+  padding: 0;
+  color: #777e68;
+}
+.canals button.wet { color: #57c6c4 }
+.canals svg { width: 100% }
+.canals button:first-child::before, .canals button:last-child::after {
+  content: '➜';
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #78dad0;
+  font-size: 23px;
+  height: auto;
+  align-self: center;
+  padding: 0 3px;
+}
+.canals button:last-child::after { right: auto; left: 100%; color: var(--gold) }
+.crates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+.crates button {
+  background: #31382d;
+  border: 1px solid #60664c;
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  padding: 10px 2px;
+  border-radius: 5px;
+}
+.crates span { color: #c7cbbd; font-size: 13px }
+.crates button[aria-pressed=true] svg { transform: translateY(-2px) }
+.crates button[aria-pressed=true] { border-color: var(--gold); background: #56472f }
+.result { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line) }
+.result strong { color: #b9e4b0 }
+.result .return-road { margin-top: 8px }
+@media(max-width: 700px) {
+  .map-dialog section, .activity-dialog section { padding: 14px }
+  .trail-map { grid-template-columns: 1fr; gap: 10px }
+  .atlas { max-width: 390px }
+  .trail-pin { width: clamp(22px, 7vw, 28px); padding: 3px }
+  .atlas .map-legend { display: none }
+  .trail-directory { display: flex; flex-direction: column }
+  .trail-pick { min-height: 0; order: -1; border-top: none; padding: 4px 0 14px }
+  .trail-rows { grid-template-columns: 1fr 1fr }
+  .trail-rows button { font-size: 13px; padding: 6px 3px; gap: 5px }
+  .trail-rows small { display: none }
+  .stop-prompt { bottom: auto; top: 29%; padding: 7px 12px }
+  .stop-prompt strong { font-size: 18px }
+  .stop-prompt span, .stamp-total b, .score b { font-size: 11px }
+}

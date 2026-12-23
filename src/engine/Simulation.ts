@@ -1,3 +1,5 @@
+import { stops, nearbyStop, type StopId } from '../gameplay/activities/stops'
+import type { Attempt } from '../gameplay/activities/challenges'
 import { Quaternion, Vector3 } from 'three'
 import { Viewport } from './renderer/Viewport'
 import { TestWorld, BODY_CLEARANCE } from './physics/TestWorld'
@@ -53,6 +55,7 @@ export class Simulation {
     this.viewport = new Viewport(canvas)
     this.viewport.scene.add(this.sign, this.occlusion.shadow)
     this.controls = new Controls(canvas, {
+      onInteract: () => this.interact(),
       onReturnToRoad: () => this.returnToRoad(),
       onCycleDriveMode: () => this.cycleDriveMode(),
       onRecoverVehicle: () => this.recoverVehicle(),
@@ -164,7 +167,53 @@ export class Simulation {
 
   careerCommand(command: Command) {
     if (!this.physics || useGame.getState().restoring || !this.career.command(command)) return
+    if (this.career.waypoint) useGame.setState({ guide: null })
     this.sample()
+  }
+
+  private parked() {
+    if (!this.physics || useGame.getState().camera === 'Free') return false
+    const v = this.physics.body.linvel()
+    return Math.hypot(v.x, v.y, v.z) < 0.85
+  }
+
+  interact() {
+    if (!this.physics || !this.parked() || useGame.getState().restoring) return
+    const site = nearbyStop(this.physics.position)
+    if (site) useGame.setState({ panel: 'activity', activity: site.id, guide: null, saveMessage: '' })
+  }
+
+  finishActivity(attempt: Attempt) {
+    const { panel, activity, restoring } = useGame.getState()
+    if (panel !== 'activity' || !activity || restoring || !this.physics || !this.parked() ||
+        nearbyStop(this.physics.position)?.id !== activity) return
+    const reward = this.career.finishStop(activity, attempt)
+    if (reward !== undefined) this.sample()
+    return reward
+  }
+
+  async visit(id: StopId) {
+    const site = stops.find(stop => stop.id === id)
+    const state = useGame.getState()
+    if (!this.physics || !site || state.panel !== 'map' || state.restoring || this.career.waypoint) return
+    const previous = this.physics.snapshot()
+    const { x, y, z } = site.position
+    useGame.setState({ restoring: true, saveMessage: '' })
+    try {
+      await this.physics.restoreCheckpoint({ ...previous, x, z, y: y + BODY_CLEARANCE + 0.08, heading: site.heading })
+      if (this.closed) return
+      this.career.resetMotion()
+      this.dust?.clear()
+      useGame.setState({ camera: 'Follow', panel: 'activity', activity: id, guide: null })
+      this.refresh(true)
+    } catch {
+      if (this.closed) return
+      this.physics.restore(previous)
+      useGame.setState({ panel: 'map', saveMessage: 'Could not open this stop. Try again.' })
+      this.refresh(true)
+    } finally {
+      if (!this.closed) useGame.setState({ restoring: false })
+    }
   }
 
   private render(dt: number, alpha: number, snap: boolean) {
@@ -179,7 +228,8 @@ export class Simulation {
     this.occlusion.update(vTel, interp.position)
     this.dust?.update(vTel, dt)
     this.rig.update(dt, s.camera, interp.position, interp.heading, this.controls, p, snap)
-    placeWaypoint(this.sign, this.career.waypoint, this.rig.camera.position)
+    const guided = s.guide && stops.find(stop => stop.id === s.guide)
+    placeWaypoint(this.sign, this.career.waypoint ?? (guided ? guided.position : undefined), this.rig.camera.position)
     this.viewport.resolution(this.monitor.pixelRatio(s.quality))
     this.viewport.draw(
       this.rig.camera,
@@ -197,6 +247,8 @@ export class Simulation {
       vTel = p.vehicleTelemetry(),
       eye = useGame.getState().camera === 'Free' ? this.rig.camera.position : p.position
     telemetry.publish({
+      nearby: nearbyStop(p.position)?.id ?? null,
+      parked: this.parked(),
       progress: this.career.snapshot(),
       notice: this.career.message,
       vehicleX: p.position.x,
@@ -358,6 +410,7 @@ export class Simulation {
           this.career.restore(save.progress)
           useGame.setState({
             camera: 'Follow',
+            guide: null,
             driveMode: this.physics.driveMode,
             vehiclePreset: this.physics.presetId,
             panel: null,

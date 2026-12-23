@@ -13,6 +13,18 @@ npm run dev
 
 Open the localhost URL printed by Vite in a hardware-accelerated browser. Three.js uses WebGPU when available and falls back to WebGL 2. Force the fallback renderer with `?backend=webgl`.
 
+## Explore nine trail stops
+
+Park near a roadside stall and press **E** or click the prompt. Baglung Bazaar offers archery at the starting position. Open **M** to pick another stop, get a compass bearing with **Mark for driving**, or use **Travel & play** between jobs. Fast travel is free and preserves your trip distance, fuel and damage.
+
+| Activity | How to play | Locations in difficulty order |
+| --- | --- | --- |
+| Mountain archery | Press Space or tap as the sight crosses the target. Reach the score goal in three shots. | Baglung Bazaar, Kali Ridge, Dhaulagiri Trail |
+| Irrigate the fields | Rotate the channels to connect the spring on the left to the fields on the right. | Phewa Terraces, River Mill, High Pastures |
+| Pack the caravan | Choose the right number of crates at the exact weight within the market budget. | Seti Bend, Kagbeni Ridge, Marpha Ridge |
+
+The first win at each stop earns a map stamp and Rs 125, 175 or 225 by level. Replays are free practice. **Escape** closes an activity and discards the current attempt. Use **Escape → Save checkpoint** from the driving view to keep completed stamps and cash.
+
 ## Play your first route
 
 1. Press **J** and choose **Morning post**. Stay parked for one second at Baglung to collect the mail.
@@ -36,12 +48,13 @@ Open the localhost URL printed by Vite in a hardware-accelerated browser. Three.
 | Scroll | Adjust distance | Adjust FOV |
 | C | Cycle camera (`Follow`, `ChaseFar`, `Hood`, `Wheel`, `Free`) | Same |
 | R | Return to road start | Return to road start |
+| E | Play at a nearby stop while parked | Return to a driving camera first |
 | J | Jobs and roadside service | Same |
 | M | Open or close regional map | Same |
 | H | Toggle developer diagnostics | Same |
 | Escape | Pause or resume | Same |
 
-Graphics quality, vehicle setup (`Trail Scout`, `Mustang Hauler`, `Annapurna Rally`), drivetrain mode, headlights, and local IndexedDB checkpoints (v4 with migration from v1–v3) are accessible in the menu.
+Graphics quality, vehicle setup (`Trail Scout`, `Mustang Hauler`, `Annapurna Rally`), drivetrain mode, headlights, and local IndexedDB checkpoints (v5 with migration from v1–v4) are accessible in the menu.
 
 ## Build and verification
 
@@ -57,6 +70,8 @@ npm run preview
 ```
 
 `npm run verify:world` validates deterministic terrain, route connectivity/grade, seams, and v1/v2/v3 checkpoint migration. `npm run verify:roadbed` checks the full paved width near Kagbeni Ridge at all three terrain detail levels. `npm run verify:physics` verifies dynamic vehicle drops, driving, braking, building/bridge colliders, bridge crossing, tile unloading/budget, and world boundaries. `npm run verify:vehicle` runs unit assertions across every vehicle subsystem plus 8 repeatable mountain handling scenarios (see [PHASE_3_REPORT.md](PHASE_3_REPORT.md)).
+
+`npm run verify:stops` checks all nine parking points and puzzle solutions, one-time rewards, replays, v4 migration and v5 validation.
 
 `npm run verify:career` drives the first delivery after a simulated checkpoint restore, then checks route progression, invalid saves, service costs and fuel recovery. Run `npm run verify:career -- --tour` to drive all three routes using automated steering. See [PHASE_4_REPORT.md](PHASE_4_REPORT.md).
 

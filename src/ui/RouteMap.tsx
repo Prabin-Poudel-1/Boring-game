@@ -1,3 +1,4 @@
+import { stops, type StopId } from '../gameplay/activities/stops'
 import { useEffect, useRef, useState } from 'react'
 import { heightAt, riverAt, roads, settlements, landmarks, WORLD_BOUNDS } from '../world/region'
 import { field, ramp } from '../world/tiles/field'
@@ -14,7 +15,7 @@ function buildAtlas() {
   canvas.width = canvas.height = SIZE
   const ctx = canvas.getContext('2d')!
   const pixels = ctx.createImageData(SIZE, SIZE)
-  const block = 10
+  const block = 4
   for (let y = 0; y < SIZE; y += block) {
     for (let x = 0; x < SIZE; x += block) {
       const wx = WORLD_BOUNDS.minX + (x / SIZE) * 4096
@@ -73,11 +74,11 @@ function buildAtlas() {
       else ctx.lineTo(x, y)
     })
     ctx.strokeStyle = 'rgba(32, 36, 31, .9)'
-    ctx.lineWidth = 1 + (road.width / 4096) * SIZE
+    ctx.lineWidth = 2.6 + (road.width / 4096) * SIZE
     ctx.stroke()
     ctx.strokeStyle =
       road.kind === 'asphalt' ? '#ead8ae' : road.kind === 'gravel' ? '#d3bd8e' : '#b09a72'
-    ctx.lineWidth = Math.max(0.8, (road.width / 4096) * SIZE * 0.45)
+    ctx.lineWidth = road.kind === 'asphalt' ? 2 : 1.4
     ctx.stroke()
   }
   atlas = canvas
@@ -92,6 +93,7 @@ function drawMap(
   zoom: number,
   full: boolean,
   active: Assignment | null,
+  stamps: StopId[],
 ) {
   const ctx = canvas.getContext('2d')!
   const w = canvas.width,
@@ -120,16 +122,8 @@ function drawMap(
     cz = player.z
   }
   if (full) {
-    ctx.fillStyle = '#f1e8d1'
-    ctx.font = '600 12px Arial'
-    ctx.textBaseline = 'middle'
-    for (const road of roads) {
-      const p = road.points[Math.floor(road.points.length * 0.5)]
-      const at = xy(p.x, p.z, w, h, scale, 0, 0)
-      ctx.fillText(road.name, at.x + 5, at.y - 7)
-    }
     ctx.fillStyle = '#edf0e8'
-    ctx.font = '600 13px monospace'
+    ctx.font = '600 25px monospace'
     ctx.textAlign = 'right'
     ctx.textBaseline = 'top'
     ctx.fillText('N ↑', w - 20, 20)
@@ -137,6 +131,18 @@ function drawMap(
   for (const town of settlements) {
     const p = xy(town.x, town.z, w, h, scale, cx, cz)
     if (p.x < -40 || p.y < -25 || p.x > w + 40 || p.y > h + 25) continue
+    if (full) {
+      ctx.font = 'bold 26px Arial'
+      ctx.textAlign = town.x < 0 ? 'left' : 'right'
+      ctx.textBaseline = 'middle'
+      ctx.lineWidth = 6
+      ctx.strokeStyle = '#1b2921'
+      ctx.fillStyle = '#fff2c9'
+      const labelX = p.x + (town.x < 0 ? 61 : -58)
+      ctx.strokeText(town.name, labelX, p.y)
+      ctx.fillText(town.name, labelX, p.y)
+      continue
+    }
     ctx.beginPath()
     ctx.arc(p.x, p.y, full ? 6 : 5, 0, Math.PI * 2)
     ctx.fillStyle = '#edc27a'
@@ -144,9 +150,9 @@ function drawMap(
     ctx.strokeStyle = '#25302b'
     ctx.lineWidth = 2
     ctx.stroke()
-    if (full || scale > 0.55) {
+    if (scale > 0.55) {
       ctx.fillStyle = '#f3f0e6'
-      ctx.font = full ? '600 12px Arial' : '600 10px Arial'
+      ctx.font = '600 10px Arial'
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       ctx.fillText(town.name, p.x + 9, p.y - 8)
@@ -163,6 +169,23 @@ function drawMap(
     ctx.closePath()
     ctx.fillStyle = '#d8ded0'
     ctx.fill()
+  }
+  if (!full) for (const stop of stops) {
+    const p = xy(stop.position.x, stop.position.z, w, h, scale, cx, cz)
+    if (Math.hypot(p.x - w / 2, p.y - h / 2) < 28) continue
+    const marked = useGame.getState().guide === stop.id
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, marked ? 17 : 12, 0, Math.PI * 2)
+    ctx.fillStyle = stamps.includes(stop.id) ? '#94e7bd' : '#ffd180'
+    ctx.fill()
+    ctx.strokeStyle = '#1d2a27'
+    ctx.lineWidth = 3
+    ctx.stroke()
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#1d2a27'
+    ctx.font = 'bold 17px Arial'
+    ctx.fillText(stamps.includes(stop.id) ? '✓' : '★', p.x, p.y)
   }
   if (active) {
     const job = jobFor(active.id)!
@@ -201,6 +224,12 @@ function drawMap(
     ctx.save()
     ctx.translate(p.x, p.y)
     ctx.rotate(player.heading)
+    ctx.scale(2.6, 2.6)
+    ctx.beginPath()
+    ctx.arc(0, 0, 21, 0, Math.PI * 2)
+    ctx.strokeStyle = '#fff5d9'
+    ctx.lineWidth = 1.6
+    ctx.stroke()
     ctx.beginPath()
     ctx.moveTo(0, -9)
     ctx.lineTo(6, 7)
@@ -236,12 +265,14 @@ export function RouteMap({ full = false }: { full?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null),
     scaleRef = useRef<HTMLElement>(null)
   const [zoom, setZoom] = useState(1)
+  const stamps = useRef<StopId[]>([])
   const active = useRef<Assignment | null>(null)
   const player = useRef({ x: 650, z: 1350, heading: 0 })
   useEffect(() => {
-    const render = () => ref.current && drawMap(ref.current, player.current, zoom, full, active.current)
+    const render = () => ref.current && drawMap(ref.current, player.current, zoom, full, active.current, stamps.current)
     render()
     return telemetry.subscribe((sample) => {
+      stamps.current = sample.progress.stamps
       active.current = sample.progress.active
       player.current = { x: sample.x, z: sample.z, heading: sample.viewHeading }
       render()
@@ -263,7 +294,7 @@ export function RouteMap({ full = false }: { full?: boolean }) {
     <div className={full ? 'world-map' : 'mini-map'}>
       <canvas
         ref={ref}
-        width={full ? 960 : 444}
+        width={full ? 900 : 444}
         height={full ? 900 : 208}
         aria-label={full ? 'Topographic map of the Himalayan region' : 'Local road map'}
       />
@@ -297,7 +328,7 @@ export function RouteMap({ full = false }: { full?: boolean }) {
           <span className="legend-road" />
           Roads <span className="legend-river" />
           Seti River <span className="legend-town" />
-          Settlements <b>4 × 4 KM</b>
+          You
         </div>
       )}
     </div>

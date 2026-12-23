@@ -39,7 +39,7 @@ export async function saveCheckpoint(pose: Pose, progress: Progress) {
   try {
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction('saves', 'readwrite')
-      transaction.objectStore('saves').put({ version: 4, pose, progress }, 'checkpoint')
+      transaction.objectStore('saves').put({ version: 5, pose, progress }, 'checkpoint')
       transaction.oncomplete = () => resolve()
       transaction.onabort = transaction.onerror = () => reject(transaction.error)
     })
@@ -51,7 +51,7 @@ export async function saveCheckpoint(pose: Pose, progress: Progress) {
 export function normalizeCheckpoint(record: StoredCheckpoint | undefined): Pose | undefined {
   if (!record) return
   const pose = record.pose
-  if (!pose || ![1, 2, 3, 4].includes(record.version) || !validPosition(pose, -100))
+  if (!pose || ![1, 2, 3, 4, 5].includes(record.version) || !validPosition(pose, -100))
     throw new Error('Invalid checkpoint')
   if (record.version === 1) {
     const migrated: Pose = {
@@ -74,8 +74,10 @@ export function normalizeCheckpoint(record: StoredCheckpoint | undefined): Pose 
 export function decodeSave(record: StoredCheckpoint | undefined) {
   const pose = normalizeCheckpoint(record)
   if (!record || !pose) return
-  if (record.version === 4 && !record.progress) throw new Error('Missing career')
-  return { pose, progress: record.version === 4 ? validateProgress(record.progress!) : initialProgress() }
+  if (record.version < 4) return { pose, progress: initialProgress() }
+  if (!record.progress) throw new Error('Missing career')
+  const progress = record.version === 4 ? { ...record.progress, stamps: [] } : record.progress
+  return { pose, progress: validateProgress(progress) }
 }
 
 export async function readCheckpoint() {

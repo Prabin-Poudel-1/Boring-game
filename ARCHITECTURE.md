@@ -18,6 +18,7 @@ Phase 4 layers paid jobs and persistent vehicle condition onto the 240 Hz subste
 | `world/region` | Seeded height, road graph, settlements, buildings, river and landmark data shared by rendering, map and physics |
 | `world/tiles` | Worker-based terrain/vegetation generation, LOD selection, Rapier terrain mesh ownership and streamed resource disposal |
 | `world/features.ts` | Instanced roadside vegetation, building visuals, road ribbons, bridge, river, terraces and static feature colliders |
+| `gameplay/activities` | Trail stop locations, challenge rules, scoring and solution checks |
 | `gameplay/missions` | Road stops, navigation, career rules, service prices, drive adapter and destination marker |
 | `systems/persistence` | Validated, versioned local checkpoints in IndexedDB, including Phase 1 save migration |
 | `systems/audio` | Gesture-enabled synthesized engine and environmental sound |
@@ -61,10 +62,16 @@ A stop requires one continuous second within 14 horizontal metres, five vertical
 
 ## Persistence and lifetime
 
-Version 4 stores the pose and career together in one IndexedDB write. The decoder validates bounds, capacity, route unlock and stop index before applying either part. Older records receive a fresh career. Loading waits for the destination collision tile. Partial dwell time and impact cooldown are transient. A Phase 1 checkpoint keeps its local X/Z, heading and trip distance, while its height is recalculated on Phase 2 terrain. Restored positions must be finite and inside the new region. Data remains browser-origin-specific.
+Version 5 stores the pose and career, including unique trail stop IDs, in one IndexedDB write. Version 4 careers retain their existing route progress and start with an empty stamp collection. The decoder validates bounds, capacity, route unlock and stop index before applying either part. Versions 1–3 receive a fresh career. Loading waits for the destination collision tile. Partial dwell time and impact cooldown are transient. A Phase 1 checkpoint keeps its local X/Z, heading and trip distance, while its height is recalculated on Phase 2 terrain. Restored positions must be finite and inside the new region. Data remains browser-origin-specific.
 
 Simulation teardown cancels frames, removes input/listener subscriptions, terminates tile workers, unloads colliders, disposes tile geometry and shared instanced resources, frees Rapier memory and closes audio. Initialization paths release resources if the owning view is removed before setup finishes.
 
 ## Extension points and constraints
 
 Region graph data, tile data, physics ownership and presentation are separate so future chunks can be streamed without rewriting UI. A future multiplayer input adapter can feed a tick-indexed command boundary, but the current client remains authoritative and has no networking, replication or reconciliation. Geographic imports, terrain streaming beyond this bounded region, traffic and dynamic weather remain later phases.
+
+## Trail stops
+
+The region defines nine pull-ins by road and fractional distance. Map pins, activity proximity, fast travel and instanced stalls share these coordinates. Stalls have separate solid colliders set back from the road. The map marker gives a direct bearing. A paid job takes navigation priority and blocks fast travel. Travel reuses the checkpoint tile-loading path while preserving vehicle settings, trip and career.
+
+Activity panels pause the driving simulation. Local input controls each attempt. Archery updates only the sight transform on animation frames. The simulation checks the parked vehicle's location before accepting an attempt. Career validates the solution and awards cash once per stamp. Unfinished attempts and map selections are transient.

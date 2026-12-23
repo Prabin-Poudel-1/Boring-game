@@ -3,10 +3,13 @@ import { useGame, type Quality } from '../state/game'
 import type { DriveMode, VehiclePresetId } from '../engine/vehicle/types'
 import { Icon } from './Icon'
 import type { Simulation } from '../engine/Simulation'
-import { RouteMap } from './RouteMap'
+import { TrailMap } from './TrailMap'
+import { Activity } from './Activity'
+import { activities, stops } from '../gameplay/activities/stops'
 import { Dispatch } from './Dispatch'
 
 const bindings = [
+  ['E', 'Play at a nearby stop while parked'],
   ['J', 'Jobs and roadside service'],
   ['W / ↑', 'Move forward'],
   ['S / ↓', 'Reverse or move back'],
@@ -36,13 +39,23 @@ export function Menu({ engine }: { engine: Simulation | null }) {
       document.getElementById('world-view')?.focus({ preventScroll: true })
     }
   }, [s.panel])
+  const site = stops.find(stop => stop.id === s.activity)
+  const headings = {
+    activity: site && activities[site.kind],
+    controls: 'Controls',
+    settings: 'Settings',
+    map: 'Kali Gandaki Region',
+    jobs: 'Jobs & service',
+    pause: 'Simulation paused',
+  }
   function close() {
+    if (s.restoring) return
     useGame.setState({ panel: null, saveMessage: '' })
   }
   return (
     <dialog
       ref={dialog}
-      className={'menu ' + (s.panel === 'map' ? 'map-dialog' : s.panel === 'jobs' ? 'jobs-dialog' : '')}
+      className={'menu ' + (s.panel ? s.panel + '-dialog' : '')}
       onCancel={(e) => {
         e.preventDefault()
         close()
@@ -58,29 +71,15 @@ export function Menu({ engine }: { engine: Simulation | null }) {
             <div className="eyebrow">
               <i /> PROJECT HIMALAYA
             </div>
-            <h2 id="menu-title">
-              {s.panel === 'controls'
-                ? 'Controls'
-                : s.panel === 'settings'
-                  ? 'Settings'
-                  : s.panel === 'map'
-                    ? 'Kali Gandaki Region'
-                    : s.panel === 'jobs' ? 'Jobs & service' : 'Simulation paused'}
-            </h2>
+            <h2 id="menu-title">{s.panel && headings[s.panel]}</h2>
           </div>
-          <button onClick={close} className="icon-btn" aria-label="Close menu">
+          <button disabled={s.restoring} onClick={close} className="icon-btn" aria-label="Close menu">
             <Icon name="close" />
           </button>
         </div>
         {s.panel === 'jobs' && <Dispatch engine={engine} />}
-        {s.panel === 'map' && (
-          <div className="map-body">
-            <RouteMap full />
-            <p>
-              Baglung Bazaar · Kagbeni Ridge · Marpha Ridge <kbd>M</kbd>
-            </p>
-          </div>
-        )}
+        {s.panel === 'map' && <TrailMap engine={engine} />}
+        {s.panel === 'activity' && site && <Activity key={site.id} site={site} engine={engine} />}
         {s.panel === 'pause' && (
           <div className="menu-body">
             <button className="main-action" onClick={close}>
@@ -89,6 +88,9 @@ export function Menu({ engine }: { engine: Simulation | null }) {
             </button>
             <button className="return-road" style={{ marginTop: 12 }} onClick={() => useGame.setState({ panel: 'jobs', saveMessage: '' })}>
               <Icon name="layers" /> Jobs &amp; roadside service <kbd>J</kbd>
+            </button>
+            <button className="return-road" style={{ marginTop: 8 }} disabled={s.restoring} onClick={() => useGame.setState({ panel: 'map', saveMessage: '' })}>
+              <Icon name="map" /> Trail stops &amp; fast travel <kbd>M</kbd>
             </button>
             <div className="menu-grid">
               <button onClick={() => useGame.setState({ panel: 'settings', saveMessage: '' })}>

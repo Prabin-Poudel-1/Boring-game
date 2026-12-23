@@ -1,3 +1,5 @@
+import { stops, type StopId } from '../activities/stops'
+import { solved, type Attempt } from '../activities/challenges'
 import { FIXED_STEP } from '../../config/simulation'
 import {
   destination, jobFor, jobs, HOLD_SECONDS, STOP_RADIUS, STOP_SPEED,
@@ -10,12 +12,13 @@ export interface Progress {
   fuel: number
   damage: number
   tank: boolean
+  stamps: StopId[]
   completed: number
   active: Assignment | null
 }
 
 export function initialProgress(): Progress {
-  return { cash: 300, fuel: 5, damage: 0, tank: false, completed: 0, active: null }
+  return { cash: 300, fuel: 5, damage: 0, tank: false, stamps: [], completed: 0, active: null }
 }
 
 export function capacity(progress: Progress) {
@@ -29,13 +32,15 @@ export function validateProgress(value: Progress): Progress {
       !Number.isFinite(value.fuel) || value.fuel < 0 || value.fuel > capacity(value) ||
       !Number.isFinite(value.damage) || value.damage < 0 || value.damage > 100)
     throw new Error('Invalid career')
-  const { cash, fuel, damage, tank, completed, active } = value
+  const { cash, fuel, damage, tank, completed, active, stamps } = value
+  if (!Array.isArray(stamps) || new Set(stamps).size !== stamps.length ||
+      stamps.some(id => !stops.some(stop => stop.id === id))) throw new Error('Invalid stamps')
   if (active !== null) {
     const job = active && jobFor(active.id)
     if (!job || jobs.indexOf(job) > completed || !Number.isInteger(active.stage) ||
         active.stage < 0 || active.stage >= job.stops.length) throw new Error('Invalid job')
   }
-  return { cash, fuel, damage, tank, completed, active: active && { id: active.id, stage: active.stage } }
+  return { stamps: [...stamps], cash, fuel, damage, tank, completed, active: active && { id: active.id, stage: active.stage } }
 }
 
 export function prices(p: Progress) {
@@ -66,7 +71,7 @@ export class Career {
 
   snapshot(): Progress {
     const p = this.progress
-    return { ...p, active: p.active && { ...p.active } }
+    return { ...p, stamps: [...p.stamps], active: p.active && { ...p.active } }
   }
 
   restore(progress: Progress) {
@@ -78,6 +83,17 @@ export class Career {
   resetMotion() {
     this.dwell = 0
     this.impactCooldown = 0
+  }
+
+  finishStop(id: StopId, attempt: Attempt) {
+    const site = stops.find(stop => stop.id === id)
+    if (!site || !solved(site, attempt)) return
+    const p = this.progress
+    if (p.stamps.includes(id)) return 0
+    p.stamps.push(id)
+    p.cash += site.reward
+    this.message = site.name + ' · +Rs ' + site.reward
+    return site.reward
   }
 
   command(command: Command) {

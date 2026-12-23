@@ -355,7 +355,7 @@ export function CommandBar() {
         <kbd>H</kbd> Diagnostics
       </button>
       <button className="controls-btn" onClick={() => togglePanel('map')}>
-        <Icon name="map" size={15} /> Map
+        <Icon name="map" size={15} /> Map & stops
       </button>
       <button className="controls-btn" onClick={() => togglePanel('controls')}>
         <Icon name="keyboard" size={16} /> Controls

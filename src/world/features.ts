@@ -1,3 +1,4 @@
+import { addStalls } from './environment/stalls'
 import * as THREE from 'three'
 import { timberDetails } from './environment/timber'
 import { addRoadside } from './environment/roadside'
@@ -17,7 +18,7 @@ import {
 } from './region'
 
 export interface WorldCollider {
-  kind: 'building' | 'bridge' | 'barrier' | 'wall'
+  kind: 'building' | 'bridge' | 'barrier' | 'wall' | 'stall'
   x: number
   y: number
   z: number
@@ -477,7 +478,7 @@ function createTerraces(scene: THREE.Scene) {
   )
 }
 export function createWorldFeatures(scene: THREE.Scene) {
-  const colliders = [...createSettlementMeshes(scene), ...createRoads(scene)]
+  const colliders = [...createSettlementMeshes(scene), ...createRoads(scene), ...addStalls(scene)]
   addRoadside(scene)
   createTerraces(scene)
   const water = createWater(scene)
