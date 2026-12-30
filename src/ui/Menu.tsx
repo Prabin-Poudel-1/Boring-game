@@ -1,3 +1,5 @@
+import { touchDevice } from '../config/device'
+import { gestures } from './TouchControls'
 import { useEffect, useRef } from 'react'
 import { useGame, type Quality } from '../state/game'
 import type { DriveMode, VehiclePresetId } from '../engine/vehicle/types'
@@ -33,7 +35,10 @@ export function Menu({ engine }: { engine: Simulation | null }) {
     dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = dialog.current
-    if (d && s.panel && !d.open) d.showModal()
+    if (d && s.panel) {
+      if (!d.open) d.showModal()
+      d.scrollTop = 0
+    }
     if (d && !s.panel && d.open) {
       d.close()
       document.getElementById('world-view')?.focus({ preventScroll: true })
@@ -62,7 +67,8 @@ export function Menu({ engine }: { engine: Simulation | null }) {
       }}
       aria-labelledby="menu-title"
       onClick={(e) => {
-        if (e.target === dialog.current) close()
+        // Releasing a pedal over the backdrop must not resume the game.
+        if (!touchDevice && e.target === dialog.current) close()
       }}
     >
       <section>
@@ -206,7 +212,7 @@ export function Menu({ engine }: { engine: Simulation | null }) {
         {s.panel === 'controls' && (
           <div className="menu-body">
             <div className="binding-list">
-              {bindings.map(([key, text]) => (
+              {(touchDevice ? gestures : bindings).map(([key, text]) => (
                 <div key={key}>
                   <span>{text}</span>
                   <kbd>{key}</kbd>

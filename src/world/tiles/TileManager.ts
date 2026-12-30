@@ -1,3 +1,4 @@
+import { tileRadius, tileLimit } from '../../config/device'
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import {
@@ -31,7 +32,7 @@ interface LiveTile {
   gpuBytes: number
 }
 type AssignedWorker = Worker & { __himalayaTask?: number; __failed?: boolean }
-export const MAX_ACTIVE_TILES = 81
+export const MAX_ACTIVE_TILES = tileLimit
 const workerCount = 2
 export class TileManager {
   private readonly workers: AssignedWorker[] = []
@@ -91,13 +92,13 @@ export class TileManager {
     this.anchorX = cx
     this.anchorZ = cz
     const wanted = new Map<string, TileLod>()
-    for (let dz = -4; dz <= 4; dz++)
-      for (let dx = -4; dx <= 4; dx++) {
+    for (let dz = -tileRadius; dz <= tileRadius; dz++)
+      for (let dx = -tileRadius; dx <= tileRadius; dx++) {
         const ix = cx + dx,
           iz = cz + dz
         if (ix < 0 || iz < 0 || ix >= TILE_COUNT || iz >= TILE_COUNT) continue
         const ring = Math.max(Math.abs(dx), Math.abs(dz)),
-          lod: TileLod = ring <= 1 ? 0 : ring <= 3 ? 1 : 2
+          lod: TileLod = ring <= 1 ? 0 : ring < tileRadius ? 1 : 2
         wanted.set(this.key(ix, iz), lod)
       }
     this.desired = wanted

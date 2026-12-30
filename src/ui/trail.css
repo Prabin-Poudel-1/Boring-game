@@ -151,3 +151,6 @@
   .stop-prompt strong { font-size: 18px }
   .stop-prompt span, .stamp-total b, .score b { font-size: 11px }
 }
+.local-tip { margin: 8px 0; color: #f2c378; font-size: 14px }
+.local-tip summary { cursor: pointer; padding: 9px 0 }
+.local-tip p { border-left: 2px solid var(--gold); padding: 5px 12px; margin: 0 }

@@ -1,3 +1,4 @@
+import { touchDevice } from '../../config/device'
 import {
   DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Mesh, RepeatWrapping,
   type BufferGeometry, type Scene, type Vector3,
@@ -58,7 +59,7 @@ export function createRiver(scene: Scene, geometry: BufferGeometry) {
   const caustic = a.b.add(b.b).pow(2).mul(shallows).mul(0.15)
   const bed = mix(vec3(0.031, 0.165, 0.174), vec3(0.14, 0.34, 0.29), shallows).add(caustic)
   const sky = vec3(0.43, 0.60, 0.68)
-  const mirror = reflector({ resolutionScale: 0.25, bounces: false })
+  const mirror = reflector({ resolutionScale: touchDevice ? 0.18 : 0.25, bounces: false })
   mirror.target.position.y = riverAt(0).y
   mirror.target.rotation.x = -Math.atan2(1, riverAt(0).y - riverAt(1).y)
   mirror.uvNode = screenUV.flipX().add(waves.mul(0.014)).clamp(0.002, 0.998)
@@ -80,7 +81,7 @@ export function createRiver(scene: Scene, geometry: BufferGeometry) {
       const river = riverAt(eye.z)
       const distance = Math.hypot(eye.x - river.x, eye.y - river.y)
       // Only the near shader requests a mirrored scene pass. Fade to sky at range.
-      weight.value = Math.max(0, Math.min(1, (190 - distance) / 70))
+      weight.value = Math.max(0, Math.min(1, touchDevice ? (115 - distance) / 45 : (190 - distance) / 70))
       water.material = (warmReflection || weight.value > 0) && eye.y > river.y ? near : distant
     },
     dispose() {

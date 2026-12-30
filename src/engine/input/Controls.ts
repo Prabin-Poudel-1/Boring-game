@@ -1,3 +1,4 @@
+import { TouchDrive } from './TouchDrive'
 import { switchCamera, togglePanel, useGame } from '../../state/game'
 
 const motionKeys = new Set([
@@ -29,7 +30,8 @@ export class Controls {
   orbitY = 0
   zoom = 0
   private readonly lifetime = new AbortController()
-  private pointer: number | null = null
+  readonly touch = new TouchDrive()
+  private readonly pointers = new Map<number, { x: number; y: number }>()
   private readonly callbacks: ControlCallbacks
 
   constructor(canvas: HTMLCanvasElement, onReturnToRoad: (() => void) | ControlCallbacks) {
@@ -76,32 +78,32 @@ export class Controls {
     )
     window.addEventListener('keyup', (e) => this.pressed.delete(e.code), { signal })
     window.addEventListener('blur', () => this.clear(), { signal })
-    canvas.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (useGame.getState().panel || e.button !== 0) return
-        canvas.focus({ preventScroll: true })
-        canvas.setPointerCapture(e.pointerId)
-        this.pointer = e.pointerId
-      },
-      { signal },
-    )
-    canvas.addEventListener(
-      'pointermove',
-      (e) => {
-        if (e.pointerId !== this.pointer) return
-        this.orbitX += e.movementX
-        this.orbitY += e.movementY
-      },
-      { signal },
-    )
-    canvas.addEventListener(
-      'lostpointercapture',
-      () => {
-        this.pointer = null
-      },
-      { signal },
-    )
+    window.addEventListener('resize', () => this.clear(), { signal })
+    canvas.addEventListener('pointerdown', e => {
+      if (useGame.getState().panel || e.button !== 0 || this.pointers.size === 2) return
+      canvas.focus({ preventScroll: true })
+      canvas.setPointerCapture(e.pointerId)
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    }, { signal })
+    canvas.addEventListener('pointermove', e => {
+      const point = this.pointers.get(e.pointerId)
+      if (!point) return
+      if (this.pointers.size === 2) {
+        for (const other of this.pointers.values()) {
+          if (other === point) continue
+          const before = Math.hypot(point.x - other.x, point.y - other.y)
+          const after = Math.hypot(e.clientX - other.x, e.clientY - other.y)
+          this.zoom += (before - after) / 28
+        }
+      } else {
+        this.orbitX += e.clientX - point.x
+        this.orbitY += e.clientY - point.y
+      }
+      point.x = e.clientX
+      point.y = e.clientY
+    }, { signal })
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+      canvas.addEventListener(event, e => this.pointers.delete(e.pointerId), { signal })
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -113,26 +115,29 @@ export class Controls {
     )
   }
   get forward() {
-    return Number(this.has('KeyW', 'ArrowUp')) - Number(this.has('KeyS', 'ArrowDown'))
+    return Number(this.has('KeyW', 'ArrowUp') || this.touch.held('gas')) -
+      Number(this.has('KeyS', 'ArrowDown') || this.touch.held('reverse'))
   }
   get steer() {
-    return Number(this.has('KeyD', 'ArrowRight')) - Number(this.has('KeyA', 'ArrowLeft'))
+    return this.touch.steering ||
+      Number(this.has('KeyD', 'ArrowRight')) - Number(this.has('KeyA', 'ArrowLeft'))
   }
   get boost() {
-    return this.has('ShiftLeft', 'ShiftRight')
+    return this.touch.boosted || this.has('ShiftLeft', 'ShiftRight')
   }
   get brake() {
-    return this.pressed.has('Space')
+    return this.touch.held('brake') || this.pressed.has('Space')
   }
   get handbrake() {
-    return this.pressed.has('KeyB')
+    return this.touch.held('handbrake') || this.pressed.has('KeyB')
   }
   private has(a: string, b: string) {
     return this.pressed.has(a) || this.pressed.has(b)
   }
   clear() {
     this.pressed.clear()
-    this.pointer = null
+    this.pointers.clear()
+    this.touch.clear()
     this.orbitX = this.orbitY = this.zoom = 0
   }
   dispose() {

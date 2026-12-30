@@ -1,3 +1,4 @@
+import { touchDevice } from '../config/device'
 import { useEffect, useRef, useState } from 'react'
 import type { Simulation } from '../engine/Simulation'
 import { activities, stops, type Activity, type StopId } from '../gameplay/activities/stops'
@@ -31,8 +32,9 @@ export function StopPrompt({ interact }: { interact: () => void }) {
     const arrow = '↑↗→↘↓↙←↖'[(Math.round(bearing * 4 / Math.PI) + 8) % 8]
     const complete = sample.progress.stamps.includes(site.id)
     title.current!.textContent = here ? activities[site.kind] : site.name
-    hint.current!.textContent = !here ? arrow + ' ' + Math.round(Math.hypot(dx, dz)) + ' m · M Map' :
-      !sample.parked ? 'Brake to play' : complete ? 'E  Replay · ✓ Complete' : 'E  Play · +Rs ' + site.reward
+    hint.current!.textContent = !here ? arrow + ' ' + Math.round(Math.hypot(dx, dz)) + (touchDevice ? ' m · Map' : ' m · M Map') :
+      !sample.parked ? 'Brake to play' : complete ? (touchDevice ? 'Tap to replay' : 'E  Replay') + ' · ✓ Complete' :
+      (touchDevice ? 'Tap to play' : 'E  Play') + ' · +Rs ' + site.reward
     el.dataset.play = String(here && sample.parked)
     el.disabled = here && !sample.parked
   }), [guide, free])

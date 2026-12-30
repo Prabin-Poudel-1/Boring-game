@@ -1,3 +1,4 @@
+import { touchDevice } from '../../config/device'
 import { cameraPosition, color, fog, positionWorld, vec3 } from 'three/tsl'
 
 // Exponential height fog integrated along each sight line. The density term
@@ -9,7 +10,7 @@ export function valleyMist() {
   const h = ray.y.abs().mul(1 / 215).max(0.001)
   const average = h.negate().exp().oneMinus().div(h)
     .mul(lower.sub(85).mul(-1 / 215).clamp(-4, 0.6).exp())
-  const depth = extent.mul(0.00122).pow(2).add(extent.mul(average).mul(0.00024))
+  const depth = extent.mul(touchDevice ? 0.0016 : 0.00122).pow(2).add(extent.mul(average).mul(0.00024))
   // A band of broken sunlight projected parallel to the directional light.
   // Average its sinusoidal intensity along the segment, rather than sampling
   // a fixed screen overlay. Longer paths across many shafts converge to haze.

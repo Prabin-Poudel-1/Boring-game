@@ -61,7 +61,8 @@ export class CameraRig {
         preset.minDistance,
         preset.maxDistance,
       )
-      const targetFov = MathUtils.clamp(preset.fov + speedAbs * preset.speedFovGain, preset.fov, 72)
+      const portrait = MathUtils.clamp(1 - this.camera.aspect, 0, 0.65)
+      const targetFov = Math.min(72, preset.fov + speedAbs * preset.speedFovGain) + 32 * portrait
       if (Math.abs(targetFov - this.camera.fov) > 0.05) {
         this.camera.fov = MathUtils.lerp(this.camera.fov, targetFov, blend)
         this.camera.updateProjectionMatrix()

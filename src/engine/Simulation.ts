@@ -1,3 +1,5 @@
+import { Flocks } from '../world/environment/flocks'
+import { VillageLife } from '../world/environment/people'
 import { stops, nearbyStop, type StopId } from '../gameplay/activities/stops'
 import type { Attempt } from '../gameplay/activities/challenges'
 import { Quaternion, Vector3 } from 'three'
@@ -26,6 +28,8 @@ export class Simulation {
   private occlusion = createContactShadow()
   private sign = createWaypoint()
   private career = new Career()
+  private flocks: Flocks
+  private residents: VillageLife
   private viewport: Viewport
   private physics?: TestWorld
   private rover?: RoverVisual
@@ -53,6 +57,8 @@ export class Simulation {
 
   constructor(canvas: HTMLCanvasElement) {
     this.viewport = new Viewport(canvas)
+    this.residents = new VillageLife(this.viewport.scene)
+    this.flocks = new Flocks(this.viewport.scene)
     this.viewport.scene.add(this.sign, this.occlusion.shadow)
     this.controls = new Controls(canvas, {
       onInteract: () => this.interact(),
@@ -65,6 +71,10 @@ export class Simulation {
       () => this.step(),
       (dt, alpha, wall) => this.frame(dt, alpha, wall),
     )
+  }
+
+  get touch() {
+    return this.controls.touch
   }
 
   async init() {
@@ -241,6 +251,8 @@ export class Simulation {
     placeWaypoint(this.sign, this.career.waypoint ?? (guided ? guided.position : undefined), this.rig.camera.position)
     this.viewport.resolution(this.monitor.pixelRatio(s.quality))
     p.updateExploration(this.rig.camera.position, dt, warmReflection)
+    this.flocks.update(dt, this.rig.camera.position)
+    this.residents.update(dt, this.rig.camera.position, interp.position)
     this.viewport.draw(
       this.rig.camera,
       s.camera === 'Free' ? this.rig.camera.position : interp.position,

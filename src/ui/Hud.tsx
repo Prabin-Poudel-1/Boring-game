@@ -1,3 +1,4 @@
+import { touchDevice, tileLimit } from '../config/device'
 import { useEffect, useRef } from 'react'
 import { telemetry, useGame, switchCamera, togglePanel, CAMERA_LABELS } from '../state/game'
 import { Navigator } from './Dispatch'
@@ -168,7 +169,7 @@ export function Hud() {
     <div className="hud" ref={hud}>
       <output id="benchmark-results" className="benchmark-results" hidden aria-live="polite" />
       <div className="recovery-hint glass" data-read="recovery" role="status" hidden>
-        Press <kbd>V</kbd> to right the rover
+        {touchDevice ? 'Tap ↺' : <>Press <kbd>V</kbd></>} to right the rover
       </div>
       <div className="route-title">
         <div className="eyebrow">
@@ -224,7 +225,7 @@ export function Hud() {
             <dt>Active tiles</dt>
             <dd>
               <b data-read="tiles">0</b>
-              <small> / 81</small>
+              <small> / {tileLimit}</small>
             </dd>
           </div>
           <div>
@@ -262,7 +263,7 @@ export function Hud() {
       <div className="navigation glass">
         <Navigator />
         <div className="map-wrap">
-          <RouteMap />
+          {!touchDevice && <RouteMap />}
         </div>
         <div className="map-bottom">
           <Icon name="peak" size={15} />

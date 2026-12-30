@@ -1,3 +1,4 @@
+import { touchDevice } from '../../config/device'
 import type { Quality } from '../../state/game'
 export class FrameMonitor {
   ms = 0
@@ -5,7 +6,7 @@ export class FrameMonitor {
   private samples = 0
   private elapsed = 0
   private stable = 0
-  private adaptive = 1.25
+  private adaptive = touchDevice ? 1.1 : 1.25
   reset() {
     this.samples = this.elapsed = this.stable = 0
   }
@@ -16,9 +17,9 @@ export class FrameMonitor {
     this.ms = (1000 * this.elapsed) / this.samples
     this.fps = 1000 / this.ms
     this.stable += this.elapsed
-    if (this.stable > 3) {
+    if (this.stable > (touchDevice && this.ms > 23 ? 1.25 : 3)) {
       if (this.ms > 21) this.adaptive = Math.max(0.65, this.adaptive - 0.12)
-      if (this.ms < 17.6) this.adaptive = Math.min(1.75, this.adaptive + 0.06)
+      if (this.ms < 17.6) this.adaptive = Math.min(touchDevice ? 1.55 : 1.75, this.adaptive + 0.06)
       this.stable = 0
     }
     this.samples = this.elapsed = 0
@@ -26,6 +27,10 @@ export class FrameMonitor {
   }
   pixelRatio(quality: Quality) {
     const cap = { Adaptive: this.adaptive, High: 1.75, Balanced: 1.15, Low: 0.75 }[quality]
-    return Math.min(devicePixelRatio || 1, cap)
+    // Bound the framebuffer on high-density tablets, even after rotation.
+    const budget = touchDevice && quality === 'Adaptive'
+      ? Math.sqrt(1_100_000 / Math.max(1, window.innerWidth * window.innerHeight))
+      : Infinity
+    return Math.min(devicePixelRatio || 1, cap, budget)
   }
 }

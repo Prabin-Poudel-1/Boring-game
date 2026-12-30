@@ -1,3 +1,4 @@
+import { touchDevice } from '../../config/device'
 import {
   ACESFilmicToneMapping,
   Color,
@@ -51,12 +52,13 @@ export class Viewport {
       this.light.target,
     )
     this.light.castShadow = true
-    this.light.shadow.mapSize.set(2048, 2048)
+    const radius = touchDevice ? 32 : 55
+    this.light.shadow.mapSize.setScalar(touchDevice ? 1024 : 2048)
     Object.assign(this.light.shadow.camera, {
-      left: -55,
-      right: 55,
-      top: 55,
-      bottom: -55,
+      left: -radius,
+      right: radius,
+      top: radius,
+      bottom: -radius,
       near: 1,
       far: 270,
     })

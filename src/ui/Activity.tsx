@@ -1,3 +1,4 @@
+import { hosts } from '../gameplay/characters/residents'
 import { useEffect, useRef, useState } from 'react'
 import type { Simulation } from '../engine/Simulation'
 import { archeryGoal, channels, flow, goods, loadTotals, order, points, rotate, sight,
@@ -168,11 +169,16 @@ export function Activity({ site, engine }: { site: Stop; engine: Simulation | nu
   function submit(attempt: Attempt) {
     if (!done) setReward(engine?.finishActivity(attempt))
   }
+  const [host, tip] = hosts[site.id]
   const Game = { archery: Archery, water: Irrigation, market: Caravan }[site.kind]
   return <div className="activity">
     <div className="stamp-total">Level {site.level} · {site.name}
       <b>{stamps.includes(site.id) ? '✓ Stamped' : 'First win +Rs ' + site.reward}</b>
     </div>
+    {!done && <details className="local-tip">
+      <summary>Ask {host} for a tip</summary>
+      <p>{tip}</p>
+    </details>}
     <Game site={site} done={done} submit={submit} />
     {done && <div className="result" role="status">
       <strong>{reward ? 'Stamp earned · +Rs ' + reward : 'Replay complete'}</strong>

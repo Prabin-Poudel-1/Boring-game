@@ -30,9 +30,9 @@ The React root owns a single Simulation lifetime. Rendering, physics, world gene
 
 The same seed and coordinate functions produce matching terrain heights, road elevations, map shading and collision meshes. Six connected roads span approximately 11.12 km. The region has three named settlements, 68 procedural houses, one bridge over the Seti river and named landmarks. These names and geography are fictionalized rather than surveyed locations.
 
-Terrain uses 256 m square tiles on a 16 × 16 grid. The immediate 3 × 3 neighborhood uses 4 m interior spacing (LOD 0); the next two rings use 16 m (LOD 1); the outer ring uses 32 m (LOD 2). Cells touching roads keep 4 m spacing in all three levels. Coarser cells use triangle fans along refined edges and tile perimeters so neighbouring tiles share the same 4 m boundary samples. There are no terrain skirts.
+Terrain uses 256 m square tiles on a 16 × 16 grid. The immediate 3 × 3 neighborhood uses 4 m interior spacing (LOD 0); the next two rings (one on touch devices) use 16 m (LOD 1); the outer ring uses 32 m (LOD 2). Cells touching roads keep 4 m spacing in all three levels. Coarser cells use triangle fans along refined edges and tile perimeters so neighbouring tiles share the same 4 m boundary samples. There are no terrain skirts.
 
-Two module workers build tile arrays. Requests are prioritized by distance, outdated queued work is discarded, and a worker failure falls back to time-sliced main-thread generation. TileManager owns each visual group and Rapier trimesh collider and releases both on unload. The desired grid is rebuilt only when the camera or vehicle enters a new tile. Worker completions drain the existing queue without resetting the exploration camera's anchor. A replacement unloads its previous detail level before installation. At most 81 tiles are resident, with up to two additional requests in flight. A 4 km region bounds the stream; this is not an unbounded world streamer.
+Two module workers build tile arrays. Requests are prioritized by distance, outdated queued work is discarded, and a worker failure falls back to time-sliced main-thread generation. TileManager owns each visual group and Rapier trimesh collider and releases both on unload. The desired grid is rebuilt only when the camera or vehicle enters a new tile. Worker completions drain the existing queue without resetting the exploration camera's anchor. A replacement unloads its previous detail level before installation. At most 81 tiles are resident on desktop and 49 on touch devices, with up to two additional requests in flight. A 4 km region bounds the stream; this is not an unbounded world streamer.
 
 Instance meshes are used for repeated vegetation and house details. Road and bridge meshes use segment data derived from the same route graph as vehicle pitch. The vehicle runs on a dynamic Rapier rigid body with four raycast suspension corners and Pacejka-style tire forces interacting directly with streamed terrain trimeshes and bridge deck colliders. The graded shoulder extends by one full grid diagonal beyond the visible pavement so uphill triangles cannot cut across a lane. Deeper cuts transition into the hillside over a wider area. Rendering and Rapier share the resulting triangles.
 
@@ -40,7 +40,7 @@ Instance meshes are used for repeated vegetation and house details. Road and bri
 
 The HUD exposes active and pending tiles, generated tile time, terrain triangles, vegetation instances, draw calls and an estimated stream-resource size. The memory estimate sums transferred CPU array byte lengths and estimated geometry/instance GPU allocations; it does not measure browser or driver allocations and is not a total process-memory reading. Terrain is frustum culled by Three.js. Worker generation keeps normal mesh construction off the main thread, but receiving and creating Rapier colliders and GPU buffers still occur on the main thread.
 
-The 81-tile resident target is a scene budget, not a measured mobile guarantee. Benchmark results must include browser, backend, display size and hardware. Adaptive resolution adjusts pixel ratio from measured frame time; it does not currently lower terrain LOD or vegetation density dynamically.
+Tile limits are scene budgets. Measure phone performance on the target hardware. Benchmark results must include browser, backend, display size and hardware. Adaptive resolution adjusts pixel ratio from measured frame time; it does not currently lower terrain LOD or vegetation density dynamically.
 
 ## Rendering and interaction
 
@@ -86,3 +86,14 @@ Region graph data, tile data, physics ownership and presentation are separate so
 The region defines nine pull-ins by road and fractional distance. Map pins, activity proximity, fast travel and instanced stalls share these coordinates. Stalls have separate solid colliders set back from the road. The map marker gives a direct bearing. A paid job takes navigation priority and blocks fast travel. Travel reuses the checkpoint tile-loading path while preserving vehicle settings, trip and career.
 
 Activity panels pause the driving simulation. Local input controls each attempt. Archery updates only the sight transform on animation frames. The simulation checks the parked vehicle's location before accepting an attempt. Career validates the solution and awards cash once per stamp. Unfinished attempts and map selections are transient.
+
+
+## Touch input and mobile rendering
+
+At startup the pointer media query and touch-point count select the compact HUD. Touch-enabled laptops retain keyboard and mouse controls. Each pad captures a separate pointer. Steering position maps to a signed analog input with a neutral zone. Presses feed the existing fixed-step input smoother. Pointer cancellation, loss of capture, pause, focus loss, resizing and visibility changes release held inputs. Canvas pointers track orbit and pinch independently.
+
+The mobile profile keeps the 3 × 3 inner terrain grid. It uses a 1024² shadow map over 64 m, a shorter reflection range and 18% linear mirror resolution. Adaptive mode starts at 1.1× with a 1.55× ceiling and a 1.1 megapixel budget. The full map opens on demand. Frame rate, browser support and thermal behavior require device testing.
+
+## Village life
+
+`gameplay/characters/residents.ts` samples shoulder paths at one-metre intervals, checking road clearance, stalls, houses, bridge spans and changes in grade. Nine hosts share stop identifiers with the activity panel. Walkers, hosts and neighbors have deterministic poses derived from elapsed simulation time, with procedural steps, greetings and short turns. The renderer prioritizes nearby residents and fits up to ten people in a shared 240-instance mesh. Circling birds share a single dynamic vertex buffer. Both systems freeze while paused and are disposed with the viewport. These characters have no rigid bodies or persistent schedules. The hosts provide authored tips through the activity panels.

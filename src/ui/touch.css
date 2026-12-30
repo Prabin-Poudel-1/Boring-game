@@ -1,0 +1,147 @@
+[data-touch] {
+  --left: max(12px, env(safe-area-inset-left));
+  --right: max(12px, env(safe-area-inset-right));
+  --top: max(10px, env(safe-area-inset-top));
+  --base: max(16px, env(safe-area-inset-bottom));
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+[data-touch] :is(.masthead,.commandbar,.compass,.map-wrap,.map-bottom,.locality,.route-title .eyebrow,
+  .instruments > :not(.card-cap,.speed),.instruments .card-cap span,.navigation .card-cap,.nav-status:not(.warn)),
+[data-touch] .menu:not(.controls-dialog) kbd, .touch-drive [hidden] { display: none }
+[data-touch] .glass { backdrop-filter: none; background: #131f20d6; border-radius: 12px }
+[data-touch] .route-title { top: var(--top); left: 50%; transform: translateX(-50%); white-space: nowrap }
+[data-touch] .route-title h1 { font: 700 24px var(--cond); letter-spacing: .1px; margin: 3px; text-shadow: 0 1px 7px #141918 }
+[data-touch] .navigation {
+  inset: var(--top) auto auto var(--left);
+  width: min(185px, 48vw - 12px);
+  display: block;
+}
+[data-touch] .navigator { padding: 7px 10px }
+[data-touch] .nav-target { font-size: 18px; line-height: 1.05; color: var(--gold) }
+[data-touch] .nav-target strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+[data-touch] .nav-hint { margin: 2px 0 0; font: 12px/1.15 Barlow; color: white }
+[data-touch] .diag { inset: calc(var(--top) + 52px) var(--right) auto auto; padding: 6px 10px }
+[data-touch] .diag .card-cap { display: none }
+[data-touch] .instruments {
+  inset: auto auto calc(var(--base) + 76px) var(--left);
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+}
+[data-touch] .instruments .card-cap { height: auto; padding: 0 }
+[data-touch] .speed { gap: 5px }
+[data-touch] .speed b { font-size: 26px; letter-spacing: 0 }
+[data-touch] .speed > span { font-size: 10px }
+.touch-drive button {
+  pointer-events: auto;
+  touch-action: none;
+  color: #fff7e4;
+  font: 700 17px/1 var(--cond);
+  letter-spacing: .5px;
+  text-transform: uppercase;
+  background: #12201fcf;
+  border: 1px solid #e1e5cf70;
+  border-radius: 15px;
+  min-height: 44px;
+  padding: 0;
+  box-shadow: 0 2px 7px #0e130e36;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-drive button:is([data-held],:active) { background: #34433eeb; border-color: var(--gold); color: #ffd384 }
+.quick-tools {
+  position: absolute;
+  display: flex;
+  top: var(--top);
+  right: var(--right);
+  background: #131f20d6;
+  border: 1px solid #ffffff38;
+  border-radius: 12px;
+}
+.quick-tools button { background: none; border: none; width: clamp(40px,11vw,46px); box-shadow: none; border-radius: 11px }
+.quick-tools button:last-child { color: var(--gold) }
+.touch-drive [data-pad=steer] {
+  position: absolute;
+  bottom: var(--base);
+  left: var(--left);
+  width: clamp(120px,40vw,180px);
+  height: 66px;
+  justify-content: space-between;
+  padding: 0 14px;
+  border-radius: 26px;
+}
+.touch-drive [data-pad=steer] i {
+  position: absolute;
+  height: 26px;
+  width: 5px;
+  border-radius: 3px;
+  background: var(--gold);
+  left: calc(50% - 2.5px + 36% * var(--turn, 0));
+}
+.touch-drive [data-pad=steer][data-held] svg { opacity: .4 }
+.pedals {
+  position: absolute;
+  right: var(--right);
+  bottom: var(--base);
+  display: grid;
+  grid-template-columns: repeat(2,clamp(48px,12.5vw,60px)) clamp(60px,16vw,78px);
+  grid-template-rows: 44px 60px;
+  gap: 7px;
+}
+.touch-drive [data-pad=handbrake] { grid-area: 1/2; font: 23px Arial,sans-serif }
+.touch-drive [data-pad=reverse] { grid-area: 2/1; font-size: 19px }
+.touch-drive [data-pad=brake] { grid-area: 2/2; color: #ffc7a4; border-color: #f5b893 }
+.touch-drive [data-pad=brake][data-held] { background: #a84428; color: #fff }
+.touch-drive [data-pad=gas] {
+  grid-area: 1/3/3;
+  flex-direction: column;
+  color: #201f15;
+  background: #edbc6af5;
+  border-color: #ffdfa0;
+  font-size: 20px;
+}
+.touch-drive [data-pad=gas][data-held] { background: #ffdd99; color: #18201e }
+.touch-drive [data-boost=true] span { display: none }
+.touch-drive [data-boost=true]::after { content: 'BOOST'; font-size: 16px }
+[data-touch] .stop-prompt { top: auto; bottom: var(--base); padding: 7px 12px }
+[data-touch] .stop-prompt strong { font-size: 18px }
+[data-touch] .stop-prompt span { font-size: 11px }
+[data-touch] .menu {
+  max-height: calc(100dvh - var(--top) - var(--base));
+  max-width: calc(100vw - var(--left) - var(--right));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+[data-touch] .menu section { padding: 15px }
+[data-touch] .menu select { font-size: 16px }
+@media (max-width: 720px) {
+  [data-touch] .route-title { display: none }
+  [data-touch] .stop-prompt { bottom: calc(var(--base) + 124px) }
+}
+@media (max-width: 370px) {
+  .quick-tools button { width: 36px }
+  .pedals { gap: 4px; grid-template-columns: 44px 47px 54px }
+  .touch-drive [data-pad=steer] { width: 37vw }
+}
+@media (max-height: 520px) {
+  [data-touch] .diag dl > div:nth-child(n+6) { display: none }
+  [data-touch] .menu-heading { padding-bottom: 6px }
+  [data-touch] .menu-heading .eyebrow { display: none }
+}
+[data-touch] .menu-heading {
+  position: sticky;
+  top: -1px;
+  z-index: 3;
+  background: #202722;
+}
+[data-touch] .menu-heading button { min-width: 44px; min-height: 44px }
+[data-touch] .menu-heading h2 { margin-top: 0 }
+@media (max-width: 720px) and (orientation: landscape) {
+  [data-touch] .stop-prompt { top: var(--top); bottom: auto }
+}
+@media (max-width: 570px) and (orientation: landscape) {
+  [data-touch] .stop-prompt { top: calc(var(--top) + 56px) }
+}

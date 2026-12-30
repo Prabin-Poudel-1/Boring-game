@@ -13,6 +13,14 @@ npm run dev
 
 Open the localhost URL printed by Vite in a hardware-accelerated browser. Three.js uses WebGPU when available and falls back to WebGL 2. Force the fallback renderer with `?backend=webgl`.
 
+## Drive on a phone
+
+Use landscape for the widest view. On a touch screen, steer with your left thumb and hold **Gas** with your right. Slide up on the gas pedal for full throttle. **Brake** slows you down, **R** reverses, and **Ⓟ** applies the handbrake while held. Drag the scenery to look around and pinch to zoom in chase or free view.
+
+Tap the job title for work and repairs. The icons at the top right open the map, switch camera, recover the rover and pause. Open **Pause → Settings** for graphics, audio, headlights and drivetrain. **Adaptive** adjusts resolution while you drive.
+
+For a local phone test, run `npm run dev -- --host 0.0.0.0` on a trusted network and open Vite’s network URL on the phone over the same Wi-Fi. Plain HTTP on a LAN typically uses WebGL 2. Use HTTPS for WebGPU. Run `npm run verify:mobile` for input and resident checks.
+
 ## Explore nine trail stops
 
 Park near a roadside stall and press **E** or click the prompt. Baglung Bazaar offers archery at the starting position. Open **M** to pick another stop, get a compass bearing with **Mark for driving**, or use **Travel & play** between jobs. Fast travel is free and preserves your trip distance, fuel and damage.
@@ -22,6 +30,8 @@ Park near a roadside stall and press **E** or click the prompt. Baglung Bazaar o
 | Mountain archery | Press Space or tap as the sight crosses the target. Reach the score goal in three shots. | Baglung Bazaar, Kali Ridge, Dhaulagiri Trail |
 | Irrigate the fields | Rotate the channels to connect the spring on the left to the fields on the right. | Phewa Terraces, River Mill, High Pastures |
 | Pack the caravan | Choose the right number of crates at the exact weight within the market budget. | Seti Bend, Kagbeni Ridge, Marpha Ridge |
+
+Look for walkers along road shoulders and neighbors chatting at shops. Each stall has a host. Tap the prompt while parked, then choose **Ask … for a tip** for local advice. Residents are ambient and do not block the rover.
 
 The first win at each stop earns a map stamp and Rs 125, 175 or 225 by level. Replays are free practice. **Escape** closes an activity and discards the current attempt. Use **Escape → Save checkpoint** from the driving view to keep completed stamps and cash.
 

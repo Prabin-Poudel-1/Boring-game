@@ -1,3 +1,5 @@
+import { touchDevice } from './config/device'
+import { TouchControls } from './ui/TouchControls'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef } from 'react'
 import { Simulation } from './engine/Simulation'
@@ -7,6 +9,7 @@ import { Menu } from './ui/Menu'
 import './ui/style.css'
 import './ui/dispatch.css'
 import './ui/trail.css'
+import './ui/touch.css'
 import { StopPrompt } from './ui/TrailMap'
 
 function App() {
@@ -35,7 +38,7 @@ function App() {
     }
   }, [])
   return (
-    <main>
+    <main data-touch={touchDevice || undefined}>
       <Masthead sound={() => void engine.current?.toggleSound()} />
       <div className="world">
         <canvas
@@ -47,6 +50,7 @@ function App() {
         <div className="world-shade" />
         <Hud />
         {ready && <StopPrompt interact={() => engine.current?.interact()} />}
+        {ready && touchDevice && engine.current && <TouchControls engine={engine.current} />}
         {!ready && (
           <div className="boot">
             <div className="eyebrow">
