@@ -49,6 +49,10 @@ export class Controls {
           if (!event.repeat) panel ? useGame.setState({ panel: null }) : togglePanel('pause')
           return
         }
+        if (event.code === 'KeyK' && (!panel || panel === 'repair')) {
+          if (!event.repeat) togglePanel('repair')
+          return
+        }
         if (event.code === 'KeyJ' && (!panel || panel === 'jobs')) {
           if (!event.repeat) togglePanel('jobs')
           return

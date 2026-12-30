@@ -4,7 +4,7 @@ import type { Progress } from '../gameplay/missions/Career'
 import { create } from 'zustand'
 import type { DriveMode, GearState, SurfaceKind, VehiclePresetId } from '../engine/vehicle/types'
 
-export type Panel = 'pause' | 'settings' | 'controls' | 'map' | 'jobs' | 'activity'
+export type Panel = 'pause' | 'settings' | 'controls' | 'map' | 'jobs' | 'repair' | 'activity'
 export type CameraMode = 'Follow' | 'ChaseFar' | 'Hood' | 'Wheel' | 'Free'
 export type Quality = 'Adaptive' | 'High' | 'Balanced' | 'Low'
 

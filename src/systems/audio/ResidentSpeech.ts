@@ -16,7 +16,7 @@ export class ResidentSpeech {
     const generation = ++this.generation
     status('Loading Nepali voices…')
     try {
-      this.loading ??= fetch('/audio/roadside-ne.mp3').then(async response => {
+      this.loading ??= fetch('/audio/roadside-ne-2.mp3').then(async response => {
         if (!response.ok) throw new Error('Dialogue unavailable')
         return ctx.decodeAudioData(await response.arrayBuffer())
       }).catch(error => {

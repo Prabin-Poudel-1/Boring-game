@@ -8,8 +8,8 @@ try {
   const load = file => server.ssrLoadModule('/src/' + file + '.ts')
   const { ResidentSpeech } = await load('systems/audio/ResidentSpeech')
   const { voiceCues } = await load('systems/audio/voiceCues')
-  const { greetings, lift, warnings, rideLines } = await load('gameplay/characters/lines')
-  const cues = [...greetings, lift, ...warnings, ...Object.values(rideLines)]
+  const { greetings, lift, repaired, warnings, rideLines } = await load('gameplay/characters/lines')
+  const cues = [...greetings, lift, repaired, ...warnings, ...Object.values(rideLines)]
   let downloads = 0, ready = 0, stops = 0, status
   const starts = []
   globalThis.fetch = async url => {
@@ -56,12 +56,12 @@ try {
   player.stop()
   player.dispose()
   player.play(greetings[0], 'woman')
-  assert.equal(starts.length, 24)
-  assert.equal(stops, 24)
+  assert.equal(starts.length, 38)
+  assert.equal(stops, 38)
   globalThis.fetch = async () => new Response(null,{status:404})
   await new ResidentSpeech().enable(ctx, s => status = s, () => assert.fail())
   assert.match(status, /Captions only/)
-  console.log('Passed 24 Nepali cues, shared download, interruption, mute and missing audio')
+  console.log('Passed 38 Nepali cues, shared download, interruption, mute and missing audio')
 } finally {
   globalThis.fetch = originalFetch
   await server.close()

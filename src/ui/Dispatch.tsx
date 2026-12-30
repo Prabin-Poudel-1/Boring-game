@@ -28,8 +28,8 @@ export function Navigator() {
       distance(nav.metres) + ' · ' + (nav.metres < 50 ? 'Brake ahead' : nav.onRoute ? nav.target.action : 'Off route')
     arrow.current!.style.transform = 'rotate(' + (nav && !nav.close ? nav.angle : 0) + 'rad)'
     arrow.current!.hidden = !nav || empty || free
-    status.current!.textContent = p.fuel.toFixed(2) + ' L · ' + Math.round(p.damage) + '% damage'
-    status.current!.classList.toggle('warn', p.fuel < 1 || p.damage > 50)
+    status.current!.textContent = p.fuel.toFixed(2) + ' L · ' + Math.ceil(p.damage) + '% damage'
+    status.current!.classList.toggle('warn', p.fuel < 1 || p.damage > 0)
   }), [])
   return (
     <button className="navigator" onClick={() => togglePanel('jobs')} aria-label="Jobs and service (J)">
@@ -117,14 +117,14 @@ export function Dispatch({ engine }: { engine: Simulation | null }) {
         : 'Stop for one second at each job marker. Save progress from the pause menu.'}</p>
       <div className="service">
         <strong>Roadside service</strong>
-        <span>{p.fuel.toFixed(2)} / {capacity(p)} L · {Math.round(p.damage)}% damage</span>
+        <span>{p.fuel.toFixed(2)} / {capacity(p)} L · {Math.ceil(p.damage)}% damage</span>
       </div>
       <div className="service-actions">
         <button disabled={!costs.fuel || costs.fuel > p.cash} onClick={() => command('fuel')}>
           {costs.fuel ? 'Fill · Rs ' + costs.fuel : 'Tank full'}
         </button>
-        <button disabled={!costs.repair || costs.repair > p.cash} onClick={() => command('repair')}>
-          {costs.repair ? 'Repair · Rs ' + costs.repair : 'No damage'}
+        <button onClick={() => togglePanel('repair')}>
+          <Icon name="wrench" size={15} /> {costs.repair ? 'Repair · Rs ' + costs.repair : 'Repair'}
         </button>
         <button disabled={p.tank || costs.tank > p.cash} onClick={() => command('tank')}>
           {p.tank ? '8 L installed' : '8 L tank · Rs ' + costs.tank}

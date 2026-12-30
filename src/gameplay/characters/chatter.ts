@@ -36,7 +36,7 @@ export class Chatter {
     this.nextGreeting = this.nextWarning = 0
   }
 
-  passenger(line: Line, voice: Voice) {
+  announce(line: Line, voice: Voice) {
     this.active = -1
     this.sequence++
     this.line = line

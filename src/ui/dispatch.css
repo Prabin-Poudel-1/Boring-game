@@ -90,3 +90,14 @@
 @media(max-height: 620px) {
   main:not([data-touch]) .navigation:has(.fare-button:not([hidden])) .map-wrap { display: none }
 }
+.repair-shop { display: grid; gap: 10px; padding-top: 16px }
+.repair-summary, .repair-info { display: flex; justify-content: space-between; align-items: center }
+.repair-summary { font: 600 23px var(--cond) }
+.repair-summary span { display: flex; align-items: center; gap: 8px }
+.repair-summary svg, .repair-summary strong { color: var(--gold) }
+.repair-shop progress { width: 100%; height: 10px; accent-color: #8ad6b1 }
+.repair-info, .repair-shop p { color: #c7cec3; font-size: 14px; line-height: 1.4 }
+.repair-info b { color: white }
+.repair-shop p { margin: 3px 0 5px }
+.repair-shop button { min-height: 44px }
+.repair-shop button:disabled { background: #454e44; color: #c2c5be; cursor: default }

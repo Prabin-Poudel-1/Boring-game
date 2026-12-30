@@ -8,11 +8,13 @@ import type { Simulation } from '../engine/Simulation'
 import { TrailMap } from './TrailMap'
 import { Activity } from './Activity'
 import { activities, stops } from '../gameplay/activities/stops'
+import { Repair } from './Repair'
 import { Dispatch } from './Dispatch'
 
 const bindings = [
   ['F', 'Pick up or drop off a passenger'],
   ['E', 'Play at a nearby stop while parked'],
+  ['K', 'Vehicle repair'],
   ['J', 'Jobs and roadside service'],
   ['W / ↑', 'Move forward'],
   ['S / ↓', 'Reverse or move back'],
@@ -52,6 +54,7 @@ export function Menu({ engine }: { engine: Simulation | null }) {
     settings: 'Settings',
     map: 'Kali Gandaki Region',
     jobs: 'Jobs & service',
+    repair: 'Vehicle repair',
     pause: 'Simulation paused',
   }
   function close() {
@@ -84,6 +87,7 @@ export function Menu({ engine }: { engine: Simulation | null }) {
             <Icon name="close" />
           </button>
         </div>
+        {s.panel === 'repair' && <Repair engine={engine} />}
         {s.panel === 'jobs' && <Dispatch engine={engine} />}
         {s.panel === 'map' && <TrailMap engine={engine} />}
         {s.panel === 'activity' && site && <Activity key={site.id} site={site} engine={engine} />}
@@ -98,6 +102,9 @@ export function Menu({ engine }: { engine: Simulation | null }) {
             </button>
             <button className="return-road" style={{ marginTop: 8 }} disabled={s.restoring} onClick={() => useGame.setState({ panel: 'map', saveMessage: '' })}>
               <Icon name="map" /> Trail stops &amp; fast travel <kbd>M</kbd>
+            </button>
+            <button className="return-road" style={{ marginTop: 8 }} onClick={() => useGame.setState({ panel: 'repair' })}>
+              <Icon name="wrench" /> Vehicle repair <kbd>K</kbd>
             </button>
             <div className="menu-grid">
               <button onClick={() => useGame.setState({ panel: 'settings', saveMessage: '' })}>

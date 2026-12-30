@@ -1,4 +1,4 @@
-import { rideLines } from '../gameplay/characters/lines'
+import { repaired, rideLines } from '../gameplay/characters/lines'
 import { jobFor, nearbyRide, atPlatform, STOP_SPEED } from '../gameplay/missions/routes'
 import { ResidentSpeech } from '../systems/audio/ResidentSpeech'
 import { Chatter } from '../gameplay/characters/chatter'
@@ -55,6 +55,7 @@ export class Simulation {
   private lastCue = 0
   private calledStop = false
   private paidTrips = 0
+  private repairs = 0
   private position = new Vector3()
   private quaternion = new Quaternion()
   private loop: GameLoop
@@ -209,7 +210,10 @@ export class Simulation {
   }
 
   careerCommand(command: Command) {
-    if (!this.physics || useGame.getState().restoring || !this.career.command(command)) return
+    if (!this.physics || useGame.getState().restoring || !this.career.command(command)) return false
+    if ((command === 'repair' || command === 'patch') && this.career.snapshot().damage === 0) {
+      this.chatter.announce(repaired, this.repairs++ % 2 ? 'man' : 'woman')
+    }
     if (command === 'cancel') {
       this.residents.clearTransition()
       this.chatter.reset()
@@ -217,6 +221,7 @@ export class Simulation {
     }
     if (this.career.waypoint) useGame.setState({ guide: null })
     this.sample()
+    return true
   }
 
   passenger() {
@@ -230,7 +235,8 @@ export class Simulation {
     this.residents.transfer(ride, boarded, p.position, p.heading)
     const goodbye = this.paidTrips % 2 ? rideLines.fare : rideLines.thanks
     if (!boarded) this.paidTrips++
-    this.chatter.passenger(boarded ? rideLines.board : goodbye, ride.voice)
+    const welcome = this.paidTrips % 2 ? rideLines.seat : rideLines.board
+    this.chatter.announce(boarded ? welcome : goodbye, ride.voice)
     useGame.setState({ guide: null })
     this.sample()
   }
@@ -329,7 +335,7 @@ export class Simulation {
     if (ride && active?.stage === 1 && !this.calledStop && distance < 34 && !useGame.getState().panel &&
         useGame.getState().camera !== 'Free') {
       this.calledStop = true
-      this.chatter.passenger(rideLines.here, ride.voice)
+      this.chatter.announce(this.paidTrips % 2 ? rideLines.stop : rideLines.here, ride.voice)
     }
     telemetry.publish({
       passenger: ride && distance <= 30 ? { ride, close, ready: close && speed <= STOP_SPEED } : undefined,

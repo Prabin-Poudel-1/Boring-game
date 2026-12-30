@@ -16,6 +16,7 @@ export const gestures = [
   ['Camera icon', 'Switch camera'],
   ['Circular arrow', 'Right rover'],
   ['Tap fare', 'Pick up or drop off'],
+  ['Pause → Vehicle repair', 'Check condition and fix damage'],
   ['Tap job title', 'Jobs and service'],
   ['Tap stop name', 'Play when parked'],
 ]

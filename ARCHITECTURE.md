@@ -111,9 +111,13 @@ On touch screens the frame monitor recognizes a steady 30 Hz cadence so a browse
 
 ## Spoken NPC dialogue
 
-`gameplay/characters/lines.ts` pairs each Romanized caption with a Nepali script. Chatter issues one sequence number per new line. Simulation consumes it once, independently of render frequency. The sound toggle unlocks the existing Web Audio context and loads a single 490 kB mono MP3. The two fictional generated voices have separate offsets and durations in `voiceCues.ts`. Each resident keeps one voice. Only available passengers ask for a lift.
+`gameplay/characters/lines.ts` pairs each Romanized caption with a Nepali script. Chatter issues one sequence number per new line. Simulation consumes it once, independently of render frequency. The sound toggle unlocks the existing Web Audio context and loads a single 590 kB mono MP3 containing 38 cues. The two fictional generated voices have separate offsets and durations in `voiceCues.ts`. Each resident keeps one voice. Only available passengers ask for a lift.
 
 `ResidentSpeech` decodes once, fades interrupted lines and ignores stale loads after muting. It uses local audio assets with no platform voice or speech service dependency. Captions remain available on load failure. The game stops playback on mute, pause, hiding, camera detachment, player relocation and teardown.
+
+## Vehicle repair
+
+The repair panel reads a paused telemetry snapshot. Both full and field repairs use the same price calculation in `Career`, which checks funds and updates damage and cash together without touching the current job. The engine and the repair panel share the damage multiplier. A completed repair queues a mechanic line for the next driving frame.
 
 ## Passenger fares
 

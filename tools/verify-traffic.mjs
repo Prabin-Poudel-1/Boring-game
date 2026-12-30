@@ -84,9 +84,14 @@ try {
     if (i < 2) assert.equal(chatter.voice, i ? 'woman' : 'man')
     assert.ok(!chatter.update(3.2,[speaker],camera,player,0,false))
   }
+  for (const line of ['bistrai chala, jatha', 'ghumtima horn bajaunus hai', 'agadi ghumti chha hai']) {
+    speaker.id++
+    assert.ok(chatter.update(13,[speaker],camera,player,16,false))
+    assert.equal(chatter.text,line)
+  }
   assert.ok(!chatter.update(40,[speaker],camera,player,0,true))
   assert.ok(!chatter.update(1,[{...speaker,z:15}],camera,player,0,false))
-  console.log('Fleet, lanes, instancing, all four greetings and cooldowns passed')
+  console.log('Fleet, lanes, instancing, greetings and speeding warnings and cooldowns passed')
 
   installWorldFixture(generateTile)
   world = await TestWorld.create(new Scene())

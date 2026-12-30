@@ -27,9 +27,9 @@ Keep left. Buses and cargo trucks run between Baglung, Kagbeni and Seti Bend. Ca
 
 ### Hear the villagers
 
-Tap the **speaker** icon on the driving screen to enable sound. You can also use **Pause → Settings → Nepali voices and game audio**. At Baglung Bazaar, wait near the stall to hear “k xa hjr”, “malai tya samma xodinuna” and “kati handsome driver”. Drive past a group above 32.4 km/h for a chance to hear “bistarai chala marlas”.
+Tap the **speaker** icon on the driving screen to enable sound. You can also use **Pause → Settings → Nepali voices and game audio**. At Baglung Bazaar, wait near the stall to hear “k xa hjr”, “malai tya samma xodinuna” and “kati handsome driver”. Drive past a group above 32.4 km/h to hear rotating warnings including “bistarai chala marlas” and “bistrai chala, jatha”.
 
-Two fictional, computer-generated Nepali voices cover 12 lines each. Their audio loads once when you enable sound. Romanized captions work even if audio is unavailable. Muting, pausing, hiding the page or entering free camera stops playback. Run `npm run verify:speech` to check both voices and playback cancellation.
+Two fictional, computer-generated Nepali voices cover 19 lines each. Their audio loads once when you enable sound. Romanized captions work even if audio is unavailable. Muting, pausing, hiding the page or entering free camera stops playback. Run `npm run verify:speech` to check both voices and playback cancellation.
 
 ### Earn passenger fares
 
@@ -38,7 +38,13 @@ Two fictional, computer-generated Nepali voices cover 12 lines each. Their audio
 3. Find all ten repeatable fares in **Jobs → Passenger fares**. Choosing a fare marks its pickup. Only one job or passenger can be active at a time. Fares pay by route distance and leave your three regular route unlocks unchanged.
 4. Use **Pause → Save checkpoint** to keep the active ride or earnings. Cancelling a ride or returning to the road start forfeits that fare.
 
-Run `npm run verify:traffic` to check lanes, visibility, all four lines, parking clearance, yielding and rover collisions.
+Run `npm run verify:traffic` to check lanes, visibility, greetings and speeding warnings, parking clearance, yielding and rover collisions.
+
+## Repair a damaged vehicle
+
+Press **K** or choose **Pause → Vehicle repair**. You can also open repairs from the roadside service buttons in Jobs. The condition gauge shows collision damage and the engine power still available. The recovery arrow rights the vehicle but keeps the damage.
+
+A **full repair** restores all lost power. A **field repair** spends up to Rs 100 or the available balance, whichever is less. Both cost Rs 4 per percentage point of damage, rounded up to the next rupee for the final fraction. Your passenger stays on board. After a full repair, resume driving to hear the mechanic. Save a checkpoint to keep the repaired vehicle and new balance.
 
 ## Explore nine trail stops
 
@@ -80,6 +86,7 @@ The first win at each stop earns a map stamp and Rs 125, 175 or 225 by level. Re
 | F | Pick up or drop off a passenger | Return to a driving camera first |
 | E | Play at a nearby stop while parked | Return to a driving camera first |
 | J | Jobs and roadside service | Same |
+| K | Vehicle repair | Same |
 | M | Open or close regional map | Same |
 | H | Toggle developer diagnostics | Same |
 | Escape | Pause or resume | Same |

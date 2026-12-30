@@ -43,15 +43,23 @@ export function validateProgress(value: Progress): Progress {
   return { stamps: [...stamps], cash, fuel, damage, tank, completed, active: active && { id: active.id, stage: active.stage } }
 }
 
+export function engineOutput(damage: number) {
+  return 1 - damage * 0.006
+}
+
+// A field repair spends up to Rs 100, always at the full repair rate.
+const repairRate = 4
 export function prices(p: Progress) {
+  const repair = Math.ceil(p.damage * repairRate)
   return {
     fuel: Math.round((capacity(p) - p.fuel) * 80),
-    repair: Math.ceil(p.damage * 4),
+    repair,
+    patch: Math.min(100, p.cash, repair),
     tank: 650,
   }
 }
 
-export type Command = JobId | 'cancel' | 'fuel' | 'repair' | 'tank' | 'reserve'
+export type Command = JobId | 'cancel' | 'fuel' | 'repair' | 'patch' | 'tank' | 'reserve'
 
 export class Career {
   private progress = initialProgress()
@@ -70,7 +78,7 @@ export class Career {
 
   get power() {
     const p = this.progress
-    return p.fuel > 0 ? 1 - p.damage * 0.006 : 0
+    return p.fuel > 0 ? engineOutput(p.damage) : 0
   }
 
   snapshot(): Progress {
@@ -117,13 +125,17 @@ export class Career {
       if (p.fuel > 0) return false
       p.fuel = 1
       this.message = 'Emergency fuel added'
-    } else if (command === 'fuel' || command === 'repair' || command === 'tank') {
+    } else if (command === 'fuel' || command === 'repair' || command === 'patch' || command === 'tank') {
       const cost = prices(p)[command]
       if (!cost || cost > p.cash || (command === 'tank' && p.tank)) return false
       p.cash -= cost
       if (command === 'tank') p.tank = true
       if (command === 'fuel') p.fuel = capacity(p)
-      if (command === 'repair') p.damage = 0
+      if (command === 'repair' || command === 'patch') {
+        p.damage = Math.max(0, p.damage - cost / repairRate)
+        this.message = (p.damage ? 'Field repair' : 'Fully repaired') + ' · Paid Rs ' + cost
+        return true
+      }
       this.message = 'Service complete'
     } else return false
     return true
