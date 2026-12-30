@@ -50,7 +50,7 @@ function App() {
         />
         <div className="world-shade" />
         <div className="local-speech" hidden ref={speech} lang="ne-Latn" role="status" />
-        <Hud />
+        <Hud passenger={() => engine.current?.passenger()} />
         {ready && <StopPrompt interact={() => engine.current?.interact()} />}
         {ready && touchDevice && engine.current && <TouchControls engine={engine.current} />}
         {!ready && (

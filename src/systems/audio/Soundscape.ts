@@ -74,6 +74,7 @@ export class Soundscape {
       this.scrubNoise.start()
     }
     await this.ctx.resume()
+    return this.ctx
   }
 
   update(sample: number | AudioSample, audible: boolean) {

@@ -111,6 +111,14 @@ On touch screens the frame monitor recognizes a steady 30 Hz cadence so a browse
 
 ## Spoken NPC dialogue
 
-`gameplay/characters/lines.ts` pairs each Romanized caption with a Nepali script. Chatter issues one sequence number per new line. Simulation consumes it once, independently of render frequency. The sound toggle unlocks the existing Web Audio mix and enables the separate browser speech channel. The browser can load voices asynchronously, so the first playable greeting is chosen from the current view once voices are ready.
+`gameplay/characters/lines.ts` pairs each Romanized caption with a Nepali script. Chatter issues one sequence number per new line. Simulation consumes it once, independently of render frequency. The sound toggle unlocks the existing Web Audio context and loads a single 490 kB mono MP3. The two fictional generated voices have separate offsets and durations in `voiceCues.ts`. Each resident keeps one voice. Only available passengers ask for a lift.
 
-`ResidentSpeech` prefers a local Nepali voice, then another Nepali voice, then a Hindi voice for Devanagari. If no voice matches, the game keeps the captions. Only fixed game lines are sent to the browser speech engine. System voices can use network services depending on browser and platform. No extra model, recording or API key is bundled. The game cancels speech on mute, pause, hiding, camera detachment, player relocation and teardown.
+`ResidentSpeech` decodes once, fades interrupted lines and ignores stale loads after muting. It uses local audio assets with no platform voice or speech service dependency. Captions remain available on load failure. The game stops playback on mute, pause, hiding, camera detachment, player relocation and teardown.
+
+## Passenger fares
+
+Ten repeatable rides use the same assignment record and navigation marker as delivery work. Stage zero marks the pickup and stage one means the passenger is on board. A nearby pickup can also start directly at stage one. The assigned road takes precedence at junctions. Both directions use the same map highlight.
+
+`Career.passenger` checks speed (at most 0.8 m/s), horizontal distance (14 m) and height (5 m) on each interaction. Only an explicit drop-off pays. The fare is Rs 80 plus Rs 0.42 per route metre rounded to the nearest Rs 10. Clearing the assignment and crediting cash happen in one call. Regular job unlocks are independent. Checkpoint v5 stores the active ride and balance.
+
+Passengers share the existing ten-person visible pool. Boarding and alighting are short visual transitions. Saves restore occupancy from the assignment. They skip any unfinished walking animation.

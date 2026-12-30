@@ -266,7 +266,7 @@ for (const road of roads)
         roadGrid.set(key, list)
       }
   }
-export function nearestRoad(x: number, z: number, maxDistance = 80): NearestRoad | undefined {
+export function nearestRoad(x: number, z: number, maxDistance = 80, route?: Road): NearestRoad | undefined {
   const cx = Math.floor(x / 64),
     cz = Math.floor(z / 64),
     reach = Math.ceil(Math.max(0, maxDistance - SEARCH_MARGIN) / 64)
@@ -274,6 +274,7 @@ export function nearestRoad(x: number, z: number, maxDistance = 80): NearestRoad
   for (let ix = cx - reach; ix <= cx + reach; ix++)
     for (let iz = cz - reach; iz <= cz + reach; iz++) {
       for (const segment of roadGrid.get(cellKey(ix, iz)) ?? []) {
+        if (route && segment.road !== route) continue
         const { road, a, b } = segment,
           dx = b.x - a.x,
           dz = b.z - a.z,

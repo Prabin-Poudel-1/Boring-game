@@ -1,4 +1,5 @@
 const paths = {
+  passenger: 'M15 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2M19 7h4m-2-2v4',
   pause: 'M8 5v14 M16 5v14',
   play: 'm8 4 11 8-11 8z',
   sliders: 'M3 7h7m4 0h7M3 17h11m4 0h3M10 4v6m7 4v6',

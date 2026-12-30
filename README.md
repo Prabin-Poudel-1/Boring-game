@@ -27,9 +27,16 @@ Keep left. Buses and cargo trucks run between Baglung, Kagbeni and Seti Bend. Ca
 
 ### Hear the villagers
 
-Tap the **speaker** icon on the driving screen to enable sound. You can also use **Pause → Settings → Nepali voices and game audio**. At Baglung Bazaar, wait near the stall to hear “k xa hjr”, “malai tya samma xodinuna” and “kati handsome driver”. Drive past a group above 32.4 km/h for a chance to hear “bistarai chala marlas”. A request for a lift is local chatter and does not start a mission.
+Tap the **speaker** icon on the driving screen to enable sound. You can also use **Pause → Settings → Nepali voices and game audio**. At Baglung Bazaar, wait near the stall to hear “k xa hjr”, “malai tya samma xodinuna” and “kati handsome driver”. Drive past a group above 32.4 km/h for a chance to hear “bistarai chala marlas”.
 
-Residents have eight short spoken lines in Nepali with Romanized captions. The game uses the browser’s speech engine. It prefers a Nepali voice, then a Hindi voice reading the same Nepali words with different pronunciation. Check Settings for the active voice. If neither voice is available, captions remain visible. Muting, pausing, hiding the page or entering free camera stops speech. Run `npm run verify:speech` to check cue selection, language preferences and cancellation.
+Two fictional, computer-generated Nepali voices cover 12 lines each. Their audio loads once when you enable sound. Romanized captions work even if audio is unavailable. Muting, pausing, hiding the page or entering free camera stops playback. Run `npm run verify:speech` to check both voices and playback cancellation.
+
+### Earn passenger fares
+
+1. Stop at **Baglung Bazaar**. Tap **Pick up Asha** or press **F**. The fare button turns on when you are within 14 m and nearly stationary.
+2. Follow the marker 240 m to **Terrace Bend**. Brake and tap **Drop off Asha** or press **F** again to collect **Rs 180**. Suman waits there for the next ride.
+3. Find all ten repeatable fares in **Jobs → Passenger fares**. Choosing a fare marks its pickup. Only one job or passenger can be active at a time. Fares pay by route distance and leave your three regular route unlocks unchanged.
+4. Use **Pause → Save checkpoint** to keep the active ride or earnings. Cancelling a ride or returning to the road start forfeits that fare.
 
 Run `npm run verify:traffic` to check lanes, visibility, all four lines, parking clearance, yielding and rover collisions.
 
@@ -69,7 +76,8 @@ The first win at each stop earns a map stamp and Rs 125, 175 or 225 by level. Re
 | Drag on scene | Orbit camera | Look around |
 | Scroll | Adjust distance | Adjust FOV |
 | C | Cycle camera (`Follow`, `ChaseFar`, `Hood`, `Wheel`, `Free`) | Same |
-| R | Return to road start | Return to road start |
+| R | Return to road start and cancel passenger fare | Same |
+| F | Pick up or drop off a passenger | Return to a driving camera first |
 | E | Play at a nearby stop while parked | Return to a driving camera first |
 | J | Jobs and roadside service | Same |
 | M | Open or close regional map | Same |
@@ -95,7 +103,7 @@ npm run preview
 
 `npm run verify:stops` checks all nine parking points and puzzle solutions, one-time rewards, replays, v4 migration and v5 validation.
 
-`npm run verify:career` drives the first delivery after a simulated checkpoint restore, then checks route progression, invalid saves, service costs and fuel recovery. Run `npm run verify:career -- --tour` to drive all three routes using automated steering. See [PHASE_4_REPORT.md](PHASE_4_REPORT.md).
+`npm run verify:career` checks the ten fares and drives the first delivery after a simulated checkpoint restore, then checks route progression, invalid saves, service costs and fuel recovery. Run `npm run verify:career -- --tour` to drive all three routes using automated steering. See [PHASE_4_REPORT.md](PHASE_4_REPORT.md).
 
 For a 60-second automatic driving benchmark, open the production app with `?benchmark=1`. Regenerate the articulated GLB with `node tools/build-trail-scout.mjs`. Bundled Barlow fonts are under the SIL Open Font License in `public/fonts/`.
 

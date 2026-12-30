@@ -1,9 +1,11 @@
-import { heightAt } from '../region'
+import { heightAt, type GroundPoint } from '../region'
+import type { Assignment, Ride } from '../../gameplay/missions/routes'
+import type { Speaker } from '../../gameplay/characters/chatter'
 import {
   Color, DynamicDrawUsage, InstancedMesh, LatheGeometry, MeshStandardMaterial, Object3D,
   Vector2, type Scene, type Vector3,
 } from 'three'
-import { createResidents, type Resident } from '../../gameplay/characters/residents'
+import { createResidents, waitingPassengers, type Resident } from '../../gameplay/characters/residents'
 import { touchDevice } from '../../config/device'
 
 const coats = [0x228781, 0xd04930, 0xc58b22, 0x266891, 0x894375, 0x556c39, 0x993b37]
@@ -16,11 +18,16 @@ const clamp = (x: number) => Math.max(0, Math.min(1, x))
 // One shared, bevelled octagonal profile for all body parts. Only people
 // close to the current camera are posed and uploaded.
 export class VillageLife {
-  readonly speakers = Array.from({length:10}, () => ({id:-1,x:0,y:0,z:0}))
+  readonly speakers: Speaker[] = Array.from({length:10}, () => ({id:-1,x:0,y:0,z:0}))
   private speakerCount = 0
   private readonly residents = createResidents()
+  private readonly riders = waitingPassengers(this.residents.length)
+  private transition?: {
+    person: Resident; start: GroundPoint; end: GroundPoint; boarding: boolean
+    time: number; duration: number
+  }
   private readonly nearby: Resident[] = []
-  private readonly distances = new Float32Array(this.residents.length)
+  private readonly distances = new Float32Array(this.residents.length + this.riders.length)
   private readonly byDistance = (a: Resident, b: Resident) => this.distances[a.seed] - this.distances[b.seed]
   private readonly dummy = new Object3D()
   private readonly tint = new Color()
@@ -41,6 +48,7 @@ export class VillageLife {
   private sin = 0
 
   constructor(scene: Scene) {
+    this.residents.push(...this.riders)
     const mesh = this.bodies
     mesh.name = 'Trail residents'
     mesh.count = 0
@@ -51,25 +59,53 @@ export class VillageLife {
     scene.add(mesh)
   }
 
-  update(dt: number, eye: Vector3, vehicle: Vector3) {
+  clearTransition() {
+    this.transition = undefined
+  }
+
+  transfer(ride: Ride, boarding: boolean, vehicle: Vector3, heading: number) {
+    const person = this.riders.find(r => r.ride === ride)!
+    const origin = person.path[0]
+    const c = Math.cos(heading), s = Math.sin(heading)
+    const side = boarding && (origin.x-vehicle.x)*c + (origin.z-vehicle.z)*s > 0 ? 1 : -1
+    const beside = (metres: number) => {
+      const x = vehicle.x + c * side * metres, z = vehicle.z + s * side * metres
+      return { x, z, y: heightAt(x,z) }
+    }
+    const door = beside(1.18)
+    const start = boarding ? origin : door, end = boarding ? door : beside(5.6)
+    const duration = Math.min(3, Math.hypot(end.x-start.x,end.z-start.z) / 1.85)
+    this.transition = { person, start, end, boarding, time: 0, duration: Math.max(0.4,duration) }
+  }
+
+  update(dt: number, eye: Vector3, vehicle: Vector3, active: Assignment | null = null) {
     this.clock += dt
     this.speakerCount = 0
     const mesh = this.bodies
     mesh.count = 0
     const range = touchDevice ? 85 : 120
+    const tr = this.transition
+    if (tr) {
+      tr.time += dt
+      const departed = tr.boarding && Math.hypot(vehicle.x-tr.end.x, vehicle.z-tr.end.z) > 2.5
+      if (departed || tr.time > tr.duration + (tr.boarding ? 0 : 7)) this.transition = undefined
+    }
     this.nearby.length = 0
     for (const person of this.residents) {
-      const start = person.path[0]
+      const moving = person === this.transition?.person
+      if (person.ride && !moving && active?.stage === 1 && active.id === person.ride.id) continue
+      const start = moving ? this.transition!.start : person.path[0]
       if (Math.abs(start.x-eye.x) > range + person.path.length ||
           Math.abs(start.z-eye.z) > range + person.path.length) continue
-      this.distances[person.seed] = (start.x-eye.x)**2 + (start.z-eye.z)**2
+      this.distances[person.seed] = person.ride ? -1 : (start.x-eye.x)**2 + (start.z-eye.z)**2
       this.nearby.push(person)
     }
     // Prioritize the local scene even where two villages or roads overlap.
     if (this.nearby.length > 10) this.nearby.sort(this.byDistance)
     for (const person of this.nearby) {
       if (mesh.count + 24 > mesh.instanceMatrix.count) break
-      this.pose(person, eye, vehicle, range)
+      const available = !active || !person.ride || active.id === person.ride.id
+      this.pose(person, eye, vehicle, range, available)
     }
     for (let i=this.speakerCount; i<this.speakers.length; i++) this.speakers[i].id = -1
     mesh.visible = mesh.count > 0
@@ -91,12 +127,24 @@ export class VillageLife {
     mesh.setColorAt(mesh.count++, this.tint.setHex(color))
   }
 
-  private pose({ seed, path, role, yaw }: Resident, eye: Vector3, vehicle: Vector3, range: number) {
+  private pose(person: Resident, eye: Vector3, vehicle: Vector3, range: number, available: boolean) {
+    let { seed, path, role, yaw } = person
     const t = this.clock + seed * 3.71
     const length = path.length - 1
     let x = path[0].x, y = path[0].y, z = path[0].z
     let stride = 0, swing = 0
-    if (length) {
+    const tr = this.transition?.person === person ? this.transition : undefined
+    if (tr) {
+      const f = clamp(tr.time / tr.duration)
+      x = tr.start.x + (tr.end.x-tr.start.x)*f
+      z = tr.start.z + (tr.end.z-tr.start.z)*f
+      y = tr.start.y + (tr.end.y-tr.start.y)*f
+      yaw = Math.atan2(tr.end.x-tr.start.x, tr.end.z-tr.start.z)
+      if (f < 1) {
+        stride = Math.sin(tr.time * 8)
+        swing = Math.cos(tr.time * 8)
+      }
+    } else if (length) {
       const speed = 1.05 + seed % 4 * 0.11
       const leg = length / speed
       const half = leg + 2.2
@@ -121,13 +169,13 @@ export class VillageLife {
     const dx = vehicle.x-x, dz = vehicle.z-z
     const proximity = Math.hypot(dx,dz)
     const host = role === 'host'
-    if (!host && proximity < 4.5) {
+    if (!host && !tr && proximity < 4.5) {
       const step = Math.min(2, 4.5-proximity) / Math.max(0.1, proximity)
       x -= dx * step
       z -= dz * step
       y = heightAt(x,z)
     }
-    const greet = clamp((18-proximity)/5) * (host || seed%2 === 0 ? 1 : 0)
+    const greet = available && !tr && (person.ride || host || seed%2 === 0) ? clamp((18-proximity)/5) : 0
     const turn = Math.atan2(dx,dz)-yaw
     yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * greet * (host ? 0.8 : length ? 0.14 : 0.56)
     this.yaw = yaw
@@ -135,7 +183,8 @@ export class VillageLife {
     this.sin = Math.sin(yaw)
     this.scale = (0.94 + seed % 5 * 0.026) * clamp((range-distance)/10)
     const speaker = this.speakers[this.speakerCount++]
-    speaker.id = seed
+    speaker.id = tr || !available ? -1 : seed
+    speaker.rider = person.ride?.voice
     speaker.x = x
     speaker.y = y + 1.86*this.scale
     speaker.z = z
@@ -153,7 +202,7 @@ export class VillageLife {
     this.part(0,1.615+breath,-0.045,0.259,0.28,0.207,dark)
     this.part(0,1.709+breath,0,0.29,0.16,0.29,seed%3 ? coat : dark)
     this.part(0,1.667+breath,0,0.301,0.06,0.301,scarf)
-    if (length) this.part(0,1.149,-0.2,0.4,0.48,0.224,0x785238)
+    if (length || person.ride) this.part(0,1.149,-0.2,0.4,0.48,0.224,0x785238)
     const wave = greet * clamp(1.2 + 2*Math.sin(t*1.6))
     for (let side = -1; side <= 1; side += 2) {
       const lateral = side * 0.109

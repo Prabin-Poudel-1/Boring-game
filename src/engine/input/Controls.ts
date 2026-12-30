@@ -21,6 +21,7 @@ export interface ControlCallbacks {
   onCycleDriveMode?: () => void
   onRecoverVehicle?: () => void
   onInteract?: () => void
+  onPassenger?: () => void
   onToggleLights?: () => void
 }
 
@@ -67,6 +68,7 @@ export class Controls {
           this.pressed.add(event.code)
         }
         if (event.repeat) return
+        if (event.code === 'KeyF') this.callbacks.onPassenger?.()
         if (event.code === 'KeyE') this.callbacks.onInteract?.()
         if (event.code === 'KeyC') switchCamera()
         if (event.code === 'KeyH') useGame.setState((s) => ({ diagnostics: !s.diagnostics }))

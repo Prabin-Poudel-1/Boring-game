@@ -2,7 +2,7 @@ import { stops, type StopId } from '../activities/stops'
 import { solved, type Attempt } from '../activities/challenges'
 import { FIXED_STEP } from '../../config/simulation'
 import {
-  destination, jobFor, jobs, HOLD_SECONDS, STOP_RADIUS, STOP_SPEED,
+  atPlatform, nearbyRide, destination, jobFor, jobs, HOLD_SECONDS, STOP_RADIUS, STOP_SPEED,
   type Assignment, type JobId,
 } from './routes'
 import type { GroundPoint } from '../../world/region'
@@ -37,7 +37,7 @@ export function validateProgress(value: Progress): Progress {
       stamps.some(id => !stops.some(stop => stop.id === id))) throw new Error('Invalid stamps')
   if (active !== null) {
     const job = active && jobFor(active.id)
-    if (!job || jobs.indexOf(job) > completed || !Number.isInteger(active.stage) ||
+    if (!job || (job.kind !== 'Passenger' && jobs.indexOf(job) > completed) || !Number.isInteger(active.stage) ||
         active.stage < 0 || active.stage >= job.stops.length) throw new Error('Invalid job')
   }
   return { stamps: [...stamps], cash, fuel, damage, tank, completed, active: active && { id: active.id, stage: active.stage } }
@@ -58,6 +58,10 @@ export class Career {
   private dwell = 0
   private impactCooldown = 0
   message = ''
+
+  get assignment() {
+    return this.progress.active
+  }
 
   get waypoint() {
     const active = this.progress.active
@@ -100,7 +104,7 @@ export class Career {
     const p = this.progress
     const job = jobFor(command)
     if (job) {
-      if (p.active || jobs.indexOf(job) > p.completed) return false
+      if (p.active || (job.kind !== 'Passenger' && jobs.indexOf(job) > p.completed)) return false
       p.active = { id: job.id, stage: 0 }
       this.message = ''
       this.dwell = 0
@@ -125,6 +129,26 @@ export class Career {
     return true
   }
 
+  // Both keyboard and touch use this authoritative position check. Only a
+  // stopped, occupied trip at its own destination can issue a fare.
+  passenger(position: GroundPoint, speed: number) {
+    const p = this.progress
+    const ride = nearbyRide(position, p.active)
+    const stage = p.active?.stage ?? 0
+    if (!ride || !Number.isFinite(speed) || Math.abs(speed) > STOP_SPEED ||
+        !atPlatform(position, ride.stops[stage])) return
+    this.dwell = 0
+    if (stage === 0) {
+      p.active = { id: ride.id, stage: 1 }
+      this.message = ride.passenger + ' on board'
+      return { ride, boarded: true }
+    }
+    p.active = null
+    p.cash += ride.reward
+    this.message = ride.passenger + ' paid Rs ' + ride.reward
+    return { ride, boarded: false }
+  }
+
   // Only called for live driving. Distances are metres and velocities are m/s.
   tick(position: GroundPoint, speed: number, metres: number, effort: number, deltaV: number) {
     const p = this.progress
@@ -136,6 +160,8 @@ export class Career {
       this.impactCooldown = 0.5
     }
     if (!p.active) return
+    const job = jobFor(p.active.id)!
+    if (job.kind === 'Passenger') return
     const target = destination(p.active)
     if (Math.hypot(position.x - target.x, position.z - target.z) > STOP_RADIUS ||
         Math.abs(position.y - target.y) > 5 || speed > STOP_SPEED) {
@@ -145,7 +171,6 @@ export class Career {
     this.dwell += FIXED_STEP
     if (this.dwell < HOLD_SECONDS) return
     this.dwell = 0
-    const job = jobFor(p.active.id)!
     if (++p.active.stage < job.stops.length) return
     p.active = null
     p.cash += job.reward

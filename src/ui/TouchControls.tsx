@@ -15,6 +15,7 @@ export const gestures = [
   ['Speaker icon', 'Nepali voices and audio'],
   ['Camera icon', 'Switch camera'],
   ['Circular arrow', 'Right rover'],
+  ['Tap fare', 'Pick up or drop off'],
   ['Tap job title', 'Jobs and service'],
   ['Tap stop name', 'Play when parked'],
 ]

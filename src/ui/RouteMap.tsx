@@ -191,8 +191,8 @@ function drawMap(
     const job = jobFor(active.id)!
     const target = destination(active)
     const project = (point: { x: number; z: number }) => xy(point.x, point.z, w, h, scale, cx, cz)
-    const start = job.stops[0]
-    const end = job.stops.at(-1)!
+    const first = job.stops[0], last = job.stops.at(-1)!
+    const [start,end] = first.s < last.s ? [first,last] : [last,first]
     const from = project(start)
     ctx.save()
     ctx.lineJoin = 'round'

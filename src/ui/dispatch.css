@@ -57,3 +57,36 @@
   .nav-hint { font-size: 12px }
   .jobs-dialog section { padding: 14px }
 }
+.navigation.glass { overflow: visible }
+.navigation .navigator { border-radius: inherit }
+.fare-button {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 100%;
+  justify-content: flex-start;
+  background: #143831f5;
+  color: #fff9eb;
+  border: 1px solid #86d6b7;
+  border-radius: 10px;
+  padding: 9px;
+  text-align: left;
+  pointer-events: auto;
+}
+.fare-button[hidden] { display: none }
+.fare-button:disabled { cursor: default; opacity: .9; border-color: #9aab9b }
+.fare-button svg { color: #9aefce; flex: none }
+.fare-button > span { display: grid; gap: 3px }
+.fare-button strong { font: 700 20px/1 var(--cond) }
+.fare-button span span { color: #b7efda; font: 13px/1.15 Barlow }
+.fare-button kbd { margin-left: auto }
+[data-touch] .fare-button { top: calc(100% + 6px); bottom: auto; padding: 7px; gap: 6px }
+[data-touch] .fare-button strong { font-size: 18px }
+[data-touch] .fare-button span span { font-size: 12px }
+.passenger-list { margin: 15px 0 }
+.passenger-list summary { color: #9aefce; cursor: pointer; padding: 8px 0 }
+.passenger-list .job-list button { border-color: #649888 }
+.passenger-list .job-summary strong { font-size: 19px }
+@media(max-height: 620px) {
+  main:not([data-touch]) .navigation:has(.fare-button:not([hidden])) .map-wrap { display: none }
+}

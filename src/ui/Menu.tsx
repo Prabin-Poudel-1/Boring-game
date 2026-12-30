@@ -11,6 +11,7 @@ import { activities, stops } from '../gameplay/activities/stops'
 import { Dispatch } from './Dispatch'
 
 const bindings = [
+  ['F', 'Pick up or drop off a passenger'],
   ['E', 'Play at a nearby stop while parked'],
   ['J', 'Jobs and roadside service'],
   ['W / ↑', 'Move forward'],
@@ -25,7 +26,7 @@ const bindings = [
   ['DRAG', 'Rotate camera'],
   ['SCROLL', 'Zoom'],
   ['C', 'Cycle camera (Chase/Vista/Hood/Wheel/Free)'],
-  ['R', 'Return to road start'],
+  ['R', 'Return to start and cancel passenger fare'],
   ['H', 'Toggle diagnostics'],
   ['M', 'Open the world map'],
   ['ESC', 'Pause or resume'],

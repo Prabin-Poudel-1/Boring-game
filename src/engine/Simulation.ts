@@ -1,3 +1,5 @@
+import { rideLines } from '../gameplay/characters/lines'
+import { jobFor, nearbyRide, atPlatform, STOP_SPEED } from '../gameplay/missions/routes'
 import { ResidentSpeech } from '../systems/audio/ResidentSpeech'
 import { Chatter } from '../gameplay/characters/chatter'
 import { displaySpeech } from '../ui/Speech'
@@ -51,6 +53,8 @@ export class Simulation {
   private sound = new Soundscape()
   private voices = new ResidentSpeech()
   private lastCue = 0
+  private calledStop = false
+  private paidTrips = 0
   private position = new Vector3()
   private quaternion = new Quaternion()
   private loop: GameLoop
@@ -75,6 +79,7 @@ export class Simulation {
     this.viewport.scene.add(this.sign, this.occlusion.shadow)
     this.controls = new Controls(canvas, {
       onInteract: () => this.interact(),
+      onPassenger: () => this.passenger(),
       onReturnToRoad: () => this.returnToRoad(),
       onCycleDriveMode: () => this.cycleDriveMode(),
       onRecoverVehicle: () => this.recoverVehicle(),
@@ -93,7 +98,6 @@ export class Simulation {
   async init() {
     this.initializing = true
     try {
-      this.voices.prepare()
       const backend = await this.viewport.init(this.rig.camera)
       if (this.closed) return
       const preset = useGame.getState().vehiclePreset
@@ -206,7 +210,28 @@ export class Simulation {
 
   careerCommand(command: Command) {
     if (!this.physics || useGame.getState().restoring || !this.career.command(command)) return
+    if (command === 'cancel') {
+      this.residents.clearTransition()
+      this.chatter.reset()
+      this.voices.stop()
+    }
     if (this.career.waypoint) useGame.setState({ guide: null })
+    this.sample()
+  }
+
+  passenger() {
+    const state = useGame.getState(), p = this.physics
+    if (!p || !state.ready || state.panel || state.restoring || state.camera === 'Free' || document.hidden) return
+    const velocity = p.body.linvel()
+    const result = this.career.passenger(p.position, Math.hypot(velocity.x, velocity.y, velocity.z))
+    if (!result) return
+    const { ride, boarded } = result
+    this.calledStop = false
+    this.residents.transfer(ride, boarded, p.position, p.heading)
+    const goodbye = this.paidTrips % 2 ? rideLines.fare : rideLines.thanks
+    if (!boarded) this.paidTrips++
+    this.chatter.passenger(boarded ? rideLines.board : goodbye, ride.voice)
+    useGame.setState({ guide: null })
     this.sample()
   }
 
@@ -272,7 +297,7 @@ export class Simulation {
     this.viewport.resolution(this.monitor.pixelRatio(s.quality))
     p.updateExploration(this.rig.camera.position, dt, warmReflection)
     this.flocks.update(dt, this.rig.camera.position)
-    this.residents.update(dt, this.rig.camera.position, interp.position)
+    this.residents.update(dt, this.rig.camera.position, interp.position, this.career.assignment)
     this.trafficView.update(this.traffic.fleet, this.rig.camera.position, alpha, this.rig.camera)
     this.viewport.draw(
       this.rig.camera,
@@ -285,7 +310,7 @@ export class Simulation {
     displaySpeech(this.speech, this.chatter, speaking)
     if (speaking && this.chatter.sequence !== this.lastCue) {
       this.lastCue = this.chatter.sequence
-      if (s.audio) this.voices.play(this.chatter.line)
+      if (s.audio) this.voices.play(this.chatter.line, this.chatter.voice)
     }
   }
 
@@ -293,7 +318,21 @@ export class Simulation {
     const p = this.physics!,
       vTel = p.vehicleTelemetry(),
       eye = useGame.getState().camera === 'Free' ? this.rig.camera.position : p.position
+    const active = this.career.assignment
+    const ride = nearbyRide(p.position, active)
+    const target = ride?.stops[active?.stage ?? 0]
+    const close = !!target && atPlatform(p.position, target)
+    const v = p.body.linvel()
+    const speed = Math.hypot(v.x, v.y, v.z)
+    const distance = target ? Math.hypot(p.position.x-target.x, p.position.z-target.z) : Infinity
+    if (!ride || !active?.stage) this.calledStop = false
+    if (ride && active?.stage === 1 && !this.calledStop && distance < 34 && !useGame.getState().panel &&
+        useGame.getState().camera !== 'Free') {
+      this.calledStop = true
+      this.chatter.passenger(rideLines.here, ride.voice)
+    }
     telemetry.publish({
+      passenger: ride && distance <= 30 ? { ride, close, ready: close && speed <= STOP_SPEED } : undefined,
       nearby: nearbyStop(p.position)?.id ?? null,
       parked: this.parked(),
       progress: this.career.snapshot(),
@@ -388,6 +427,9 @@ export class Simulation {
   private refresh(snap: boolean) {
     if (snap) {
       this.contacts?.clear()
+      this.chatter.reset()
+      this.residents.clearTransition()
+      this.calledStop = false
       this.voices.stop()
     }
     this.render(1 / 60, 1, snap)
@@ -423,10 +465,11 @@ export class Simulation {
     const request = ++this.soundRequest,
       enabled = !useGame.getState().audio
     try {
-      if (enabled) await this.sound.enable()
+      const ctx = enabled ? await this.sound.enable() : undefined
       if (this.closed || request !== this.soundRequest) return
-      if (enabled) {
-        this.voices.enable(
+      if (ctx) {
+        void this.voices.enable(
+          ctx,
           voiceStatus => useGame.setState({ voiceStatus }),
           () => this.chatter.greetOnEnable(),
         )
@@ -488,6 +531,8 @@ export class Simulation {
   returnToRoad() {
     if (!this.physics || useGame.getState().restoring) return
     this.career.resetMotion()
+    const active = this.career.assignment
+    if (active && jobFor(active.id)?.kind === 'Passenger') this.career.command('cancel')
     this.physics.resetToSpawn()
     this.dust?.clear()
     useGame.setState({ camera: 'Follow', panel: null })

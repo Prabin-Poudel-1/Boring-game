@@ -1,3 +1,4 @@
+import type { Ride } from '../gameplay/missions/routes'
 import type { StopId } from '../gameplay/activities/stops'
 import type { Progress } from '../gameplay/missions/Career'
 import { create } from 'zustand'
@@ -57,6 +58,7 @@ export interface WheelReadout {
 
 // Sampled UI telemetry, independent of React and the authoritative simulation.
 export interface Readout {
+  passenger?: { ride: Ride; ready: boolean; close: boolean }
   nearby: StopId | null
   parked: boolean
   progress: Progress

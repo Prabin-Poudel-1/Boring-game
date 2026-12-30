@@ -1,100 +1,83 @@
-import type { Line } from '../../gameplay/characters/lines'
+import type { Line, Voice } from '../../gameplay/characters/lines'
+import { voiceCues } from './voiceCues'
 
-type Engine = Pick<SpeechSynthesis, 'getVoices' | 'speak' | 'cancel' | 'addEventListener' | 'removeEventListener'>
-
-export function selectVoice(voices: SpeechSynthesisVoice[]) {
-  // Language takes precedence over locality. Never fall back to an English
-  // reader for Devanagari when a device doesn't expose a suitable voice.
-  for (const language of ['ne', 'hi']) {
-    const matches = voices.filter(v => v.lang.toLowerCase().split(/[-_]/)[0] === language)
-    if (matches.length) return matches.find(v => v.localService) ?? matches[0]
-  }
-}
-
+// One audio sprite shared by all residents. Only a sound opt-in triggers a
+// download. Short cues share the engine's unlocked context on phones.
 export class ResidentSpeech {
-  private engine?: Engine
-  private voice?: SpeechSynthesisVoice
-  private current?: SpeechSynthesisUtterance
-  private onReady?: () => void
-  private status?: (message: string) => void
+  private loading?: Promise<AudioBuffer>
+  private context?: AudioContext
+  private buffer?: AudioBuffer
+  private current?: { source: AudioBufferSourceNode; gain: GainNode }
+  private pending?: { line: Line; voice: Voice; at: number }
+  private generation = 0
 
-  // Some browsers enumerate system voices asynchronously on the first read.
-  // Warm that list during loading without starting any audio.
-  prepare() {
+  async enable(ctx: AudioContext, status: (value: string) => void, greet: () => void) {
+    this.context = ctx
+    const generation = ++this.generation
+    status('Loading Nepali voices…')
     try {
-      window.speechSynthesis?.getVoices()
+      this.loading ??= fetch('/audio/roadside-ne.mp3').then(async response => {
+        if (!response.ok) throw new Error('Dialogue unavailable')
+        return ctx.decodeAudioData(await response.arrayBuffer())
+      }).catch(error => {
+        this.loading = undefined
+        throw error
+      })
+      const buffer = await this.loading
+      if (this.generation !== generation) return
+      this.buffer = buffer
+      status('Nepali · Male and female voices')
+      const queued = this.pending
+      this.pending = undefined
+      if (queued && ctx.currentTime - queued.at < 1) this.play(queued.line, queued.voice)
+      else greet()
     } catch {
-      // Optional speech support must never block renderer startup.
+      if (this.generation === generation) {
+        this.pending = undefined
+        this.context = undefined
+        status('Voices unavailable · Captions only')
+      }
     }
   }
 
-  enable(status: (message: string) => void, onReady: () => void) {
-    this.onReady = onReady
-    this.status = status
-    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
-      status('This browser supports captions only.')
-      return
-    }
-    if (!this.engine) {
-      this.engine = window.speechSynthesis
-      this.engine.addEventListener('voiceschanged', this.refresh)
-    }
-    this.refresh()
-  }
-
-  private refresh = () => {
-    if (!this.engine) return
-    this.voice = selectVoice(this.engine.getVoices())
-    if (!this.voice) {
-      this.status?.('No compatible voice found. Enable a Nepali system voice for spoken dialogue.')
-      return
-    }
-    this.status?.(/^ne/i.test(this.voice.lang) ? 'Nepali voice' :
-      'Nepali dialogue read by a Hindi voice. No Nepali voice was found on this device.')
-    // Choose a new on-screen speaker when ready, even after a slow first
-    // enumeration. Never play a queued line from a resident left behind.
-    this.onReady?.()
-    this.onReady = undefined
-  }
-
-  play(line: Line) {
-    if (!this.engine || !this.voice) return
+  play(line: Line, voice: Voice) {
+    const ctx = this.context
+    if (!ctx) return
     this.stop()
-    const speech = new SpeechSynthesisUtterance(line.spoken)
-    speech.voice = this.voice
-    speech.lang = this.voice.lang
-    speech.volume = 0.92
-    speech.pitch = line.id === 'driver' ? 1.12 : 1
-    speech.rate = line.id === 'slow' ? 1.03 : 0.94
-    speech.onend = () => {
-      if (this.current === speech) this.current = undefined
+    if (!this.buffer) {
+      this.pending = { line, voice, at: ctx.currentTime }
+      return
     }
-    speech.onerror = () => {
-      if (this.current !== speech) return
-      this.current = undefined
-      this.status?.('Voice playback failed. Check your system speech settings.')
+    const [offset, duration] = voiceCues[voice][line.id]
+    const source = ctx.createBufferSource()
+    const gain = ctx.createGain()
+    source.buffer = this.buffer
+    gain.gain.value = 0.78
+    source.connect(gain).connect(ctx.destination)
+    source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+      if (this.current?.source === source) this.current = undefined
     }
-    this.current = speech
-    try {
-      this.engine.speak(speech)
-    } catch {
-      this.current = undefined
-      this.status?.('Voice playback is unavailable in this browser.')
-    }
+    this.current = { source, gain }
+    source.start(ctx.currentTime, offset, duration)
   }
 
   stop() {
-    if (!this.current) return
+    this.pending = undefined
+    if (!this.current || !this.context) return
+    const { source, gain } = this.current
     this.current = undefined
-    this.engine?.cancel()
+    const now = this.context.currentTime
+    gain.gain.setValueAtTime(gain.gain.value, now)
+    gain.gain.linearRampToValueAtTime(0, now + 0.025)
+    source.stop(now + 0.025)
   }
 
   dispose() {
     this.stop()
-    this.engine?.removeEventListener('voiceschanged', this.refresh)
-    this.engine = undefined
-    this.voice = undefined
-    this.onReady = undefined
-    this.status = undefined
+    this.generation++
+    this.context = undefined
+    this.buffer = undefined
   }
 }

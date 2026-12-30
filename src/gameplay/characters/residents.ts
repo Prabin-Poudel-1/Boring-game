@@ -1,3 +1,4 @@
+import { rides, type Ride } from '../missions/routes'
 import { stops, type StopId } from '../activities/stops'
 import { bridges, buildings, heightAt, inBuilding, nearestRoad, roads, sampleRoad } from '../../world/region'
 
@@ -16,7 +17,8 @@ export const hosts: Record<StopId, [name: string, advice: string]> = {
 type Road = (typeof roads)[number]
 type Point = { x: number; y: number; z: number }
 export type Resident = {
-  role: 'walker' | 'neighbor' | 'host'
+  role: 'walker' | 'neighbor' | 'host' | 'rider'
+  ride?: Ride
   path: Point[]
   yaw: number
   seed: number
@@ -98,4 +100,16 @@ export function createResidents() {
     }))
   }
   return people
+}
+
+export function waitingPassengers(offset: number): Resident[] {
+  return rides.map((ride, i) => {
+    const { road, stops: [pickup] } = ride
+    const side = i % 2 ? 1 : -1
+    const point = shoulder(road, pickup.s + 1, side) ?? shoulder(road, pickup.s + 1, -side)
+      ?? shoulder(road, pickup.s - 3, side)
+    if (!point) throw new Error('No pickup point for ' + ride.id)
+    return { role: 'rider', ride, seed: offset+i, path:[point],
+      yaw: Math.atan2(pickup.x-point.x, pickup.z-point.z) }
+  })
 }

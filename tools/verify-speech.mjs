@@ -1,74 +1,68 @@
 import assert from 'node:assert/strict'
+import { statSync } from 'node:fs'
 import { createServer } from 'vite'
-import { PerspectiveCamera } from 'three'
 
-const server = await createServer({server:{middlewareMode:true},appType:'custom'})
+const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
+const originalFetch = globalThis.fetch
 try {
   const load = file => server.ssrLoadModule('/src/' + file + '.ts')
-  const { ResidentSpeech, selectVoice } = await load('systems/audio/ResidentSpeech')
-  const { greetings, warnings } = await load('gameplay/characters/lines')
-  const { Chatter } = await load('gameplay/characters/chatter')
-
-  const hindi = {lang:'hi-IN',localService:true}, nepali = {lang:'ne-NP',localService:false}
-  const local = {lang:'ne_NP',localService:true}
-  assert.equal(selectVoice([hindi,nepali]),nepali)
-  assert.equal(selectVoice([nepali,hindi,local]),local)
-  assert.equal(selectVoice([hindi]),hindi)
-  assert.equal(selectVoice([{lang:'en-US'}]),undefined)
-
-  const output = [], synth = new EventTarget()
-  let voices = [], cancelled = 0, ready = 0, status
-  synth.getVoices = () => voices
-  synth.speak = cue => output.push(cue)
-  synth.cancel = () => cancelled++
-  globalThis.SpeechSynthesisUtterance = class {
-    constructor(text) { this.text = text }
+  const { ResidentSpeech } = await load('systems/audio/ResidentSpeech')
+  const { voiceCues } = await load('systems/audio/voiceCues')
+  const { greetings, lift, warnings, rideLines } = await load('gameplay/characters/lines')
+  const cues = [...greetings, lift, ...warnings, ...Object.values(rideLines)]
+  let downloads = 0, ready = 0, stops = 0, status
+  const starts = []
+  globalThis.fetch = async url => {
+    downloads++
+    assert.ok(statSync('public' + url).size < 600000)
+    return new Response(new ArrayBuffer(2))
   }
-  globalThis.window = {speechSynthesis:synth,SpeechSynthesisUtterance}
-  const player = {x:0,y:0,z:0}, speaker = {id:1,x:2,y:2,z:-7}
-  const camera = new PerspectiveCamera(56,1.7,0.1,300)
-  camera.position.set(0,2,6)
-  camera.updateMatrixWorld()
-  const chatter = new Chatter(), speech = new ResidentSpeech()
-  speech.prepare()
-  speech.enable(s => status = s, () => { ready++; chatter.greetOnEnable() })
-  chatter.update(1,[speaker],camera,player,0,false)
-  speech.play(chatter.line)
-  assert.equal(output.length,0)
-  voices = [hindi,nepali]
-  synth.dispatchEvent(new Event('voiceschanged'))
-  synth.dispatchEvent(new Event('voiceschanged'))
-  assert.equal(ready,1)
-  assert.match(status,/Nepali/)
-  const lines = [...greetings,...warnings]
-  for (const line of lines) {
-    speaker.id++
-    assert.ok(chatter.update(13,[speaker],camera,player,warnings.includes(line)?15:0,false))
-    const seq = chatter.sequence
-    assert.equal(chatter.text,line.caption)
-    assert.equal(chatter.line.spoken,line.spoken)
-    speech.play(chatter.line)
-    const cue = output.at(-1)
-    assert.equal(cue.voice,nepali)
-    assert.equal(cue.text,line.spoken)
-    assert.ok(chatter.update(1/60,[speaker],camera,player,0,false))
-    assert.equal(chatter.sequence,seq)
-    cue.onend()
+  const ctx = {
+    currentTime: 5,
+    decodeAudioData: async () => ({}),
+    createBufferSource: () => ({
+      start: (...args) => starts.push(args), stop: () => stops++,
+      connect: node => node, disconnect() {},
+    }),
+    createGain: () => ({
+      gain: { setValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {}, disconnect() {},
+    }),
   }
-  assert.equal(output.length,lines.length)
-  assert.equal(cancelled,0)
-  speech.play(greetings[0])
-  speech.stop()
-  speech.stop()
-  assert.equal(cancelled,1)
-  speech.play(warnings[0])
-  speech.dispose()
-  assert.equal(cancelled,2)
-  speech.play(greetings[0])
-  assert.equal(output.length,lines.length+2)
-  console.log('Passed voice selection, late voice loading, all eight cues, cooldowns and cancellation')
+  const player = new ResidentSpeech()
+  const enable = () => player.enable(ctx, s => status = s, () => ready++)
+  const first = enable()
+  player.dispose()
+  await first
+  assert.equal(ready, 0)
+  await enable()
+  assert.equal(downloads, 1)
+  assert.equal(ready, 1)
+  assert.match(status, /Nepali/)
+  let end = 0
+  for (const voice of ['woman','man']) {
+    const slots = voiceCues[voice]
+    assert.equal(Object.keys(slots).length, cues.length)
+    for (const [offset,duration] of Object.values(slots)) {
+      assert.ok(offset > end && duration > 0.5 && duration < 3.15)
+      end = offset + duration
+    }
+    for (const cue of cues) {
+      player.play(cue, voice)
+      assert.deepEqual(starts.at(-1), [ctx.currentTime, ...slots[cue.id]])
+    }
+  }
+  player.stop()
+  player.stop()
+  player.dispose()
+  player.play(greetings[0], 'woman')
+  assert.equal(starts.length, 24)
+  assert.equal(stops, 24)
+  globalThis.fetch = async () => new Response(null,{status:404})
+  await new ResidentSpeech().enable(ctx, s => status = s, () => assert.fail())
+  assert.match(status, /Captions only/)
+  console.log('Passed 24 Nepali cues, shared download, interruption, mute and missing audio')
 } finally {
-  delete globalThis.window
-  delete globalThis.SpeechSynthesisUtterance
+  globalThis.fetch = originalFetch
   await server.close()
 }

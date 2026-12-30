@@ -78,8 +78,10 @@ try {
   const lines = ['k xa hjr','malai tya samma xodinuna','kati handsome driver','bistarai chala marlas']
   for (const [i,line] of lines.entries()) {
     speaker.id = i
+    speaker.rider = i === 1 ? 'woman' : undefined
     assert.ok(chatter.update(8.1,[speaker],camera,player,i===3 ? 16:0,false))
     assert.equal(chatter.text,line)
+    if (i < 2) assert.equal(chatter.voice, i ? 'woman' : 'man')
     assert.ok(!chatter.update(3.2,[speaker],camera,player,0,false))
   }
   assert.ok(!chatter.update(40,[speaker],camera,player,0,true))

@@ -1,3 +1,4 @@
+import { Passenger } from './Passenger'
 import { touchDevice, tileLimit } from '../config/device'
 import { useEffect, useRef } from 'react'
 import { telemetry, useGame, switchCamera, togglePanel, CAMERA_LABELS } from '../state/game'
@@ -62,7 +63,7 @@ export function Masthead({ sound }: { sound: () => void }) {
     </header>
   )
 }
-export function Hud() {
+export function Hud({ passenger }: { passenger: () => void }) {
   const hud = useRef<HTMLDivElement>(null)
   const diagnostics = useGame((s) => s.diagnostics),
     backend = useGame((s) => s.backend),
@@ -261,6 +262,7 @@ export function Hud() {
         </dl>
       </div>
       <div className="navigation glass">
+        <Passenger interact={passenger} />
         <Navigator />
         <div className="map-wrap">
           {!touchDevice && <RouteMap />}
