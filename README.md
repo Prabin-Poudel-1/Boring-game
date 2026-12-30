@@ -21,6 +21,14 @@ Tap the job title for work and repairs. The icons at the top right open the map,
 
 For a local phone test, run `npm run dev -- --host 0.0.0.0` on a trusted network and open Vite’s network URL on the phone over the same Wi-Fi. Plain HTTP on a LAN typically uses WebGL 2. Use HTTPS for WebGPU. Run `npm run verify:mobile` for input and resident checks.
 
+## Share the roads
+
+Keep left. Buses and cargo trucks run between Baglung, Kagbeni and Seti Bend. Cars and motorbikes also travel the Marpha switchbacks, and motorbikes use the viewpoint trail. Brake early behind slower vehicles. Traffic can stop for you, but a moving rover can still hit it.
+
+Nearby residents greet you in Romanized Nepali with on-screen speech bubbles. Pull up near the starting stall for a greeting, or pass a group quickly for a warning. A request for a lift is local chatter and does not start a mission.
+
+Run `npm run verify:traffic` to check lanes, visibility, all four lines, parking clearance, yielding and rover collisions.
+
 ## Explore nine trail stops
 
 Park near a roadside stall and press **E** or click the prompt. Baglung Bazaar offers archery at the starting position. Open **M** to pick another stop, get a compass bearing with **Mark for driving**, or use **Travel & play** between jobs. Fast travel is free and preserves your trip distance, fuel and damage.

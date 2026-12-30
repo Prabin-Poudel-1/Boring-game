@@ -14,6 +14,7 @@ import { StopPrompt } from './ui/TrailMap'
 
 function App() {
   const canvas = useRef<HTMLCanvasElement>(null),
+    speech = useRef<HTMLDivElement>(null),
     engine = useRef<Simulation | null>(null)
   const ready = useGame((s) => s.ready),
     error = useGame((s) => s.error)
@@ -21,7 +22,7 @@ function App() {
     let mounted = true
     async function start() {
       try {
-        engine.current = new Simulation(canvas.current!)
+        engine.current = new Simulation(canvas.current!, speech.current!)
         await engine.current.init()
       } catch (e) {
         if (mounted) {
@@ -48,6 +49,7 @@ function App() {
           aria-label="Interactive 3D mountain driving environment"
         />
         <div className="world-shade" />
+        <div className="local-speech" hidden ref={speech} lang="ne-Latn" role="status" />
         <Hud />
         {ready && <StopPrompt interact={() => engine.current?.interact()} />}
         {ready && touchDevice && engine.current && <TouchControls engine={engine.current} />}

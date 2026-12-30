@@ -926,3 +926,34 @@ kbd {
   color: var(--gold);
   font-size: 14px;
 }
+
+.local-speech {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  --anchor: clamp(116px, var(--speaker-x), 100% - 116px);
+  left: var(--anchor);
+  top: var(--speaker-y);
+  transform: translate(-50%, calc(-100% - 11px));
+  background: #fff4d9;
+  color: #202920;
+  font: 600 clamp(14px, 1.25vw, 18px)/1.22 Barlow, sans-serif;
+  padding: 7px 12px;
+  max-width: min(220px, 65vw);
+  width: max-content;
+  border-radius: 13px;
+  text-align: center;
+  box-shadow: 0 2px 8px #18251e40;
+}
+.local-speech::after {
+  content: '';
+  width: 12px;
+  height: 12px;
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  margin-left: clamp(-35%, var(--tail, 0px), 35%);
+  transform: translateX(-50%) rotate(45deg);
+  background: inherit;
+  border-radius: 0 0 3px;
+}

@@ -16,6 +16,8 @@ const clamp = (x: number) => Math.max(0, Math.min(1, x))
 // One shared, bevelled octagonal profile for all body parts. Only people
 // close to the current camera are posed and uploaded.
 export class VillageLife {
+  readonly speakers = Array.from({length:10}, () => ({id:-1,x:0,y:0,z:0}))
+  private speakerCount = 0
   private readonly residents = createResidents()
   private readonly nearby: Resident[] = []
   private readonly distances = new Float32Array(this.residents.length)
@@ -51,6 +53,7 @@ export class VillageLife {
 
   update(dt: number, eye: Vector3, vehicle: Vector3) {
     this.clock += dt
+    this.speakerCount = 0
     const mesh = this.bodies
     mesh.count = 0
     const range = touchDevice ? 85 : 120
@@ -68,6 +71,7 @@ export class VillageLife {
       if (mesh.count + 24 > mesh.instanceMatrix.count) break
       this.pose(person, eye, vehicle, range)
     }
+    for (let i=this.speakerCount; i<this.speakers.length; i++) this.speakers[i].id = -1
     mesh.visible = mesh.count > 0
     if (mesh.visible) {
       mesh.instanceMatrix.needsUpdate = true
@@ -130,6 +134,11 @@ export class VillageLife {
     this.cos = Math.cos(yaw)
     this.sin = Math.sin(yaw)
     this.scale = (0.94 + seed % 5 * 0.026) * clamp((range-distance)/10)
+    const speaker = this.speakers[this.speakerCount++]
+    speaker.id = seed
+    speaker.x = x
+    speaker.y = y + 1.86*this.scale
+    speaker.z = z
     this.x = x
     this.y = y
     this.z = z

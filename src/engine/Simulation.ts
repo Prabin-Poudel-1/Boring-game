@@ -1,3 +1,8 @@
+import { Chatter } from '../gameplay/characters/chatter'
+import { displaySpeech } from '../ui/Speech'
+import { Traffic } from '../gameplay/traffic/Traffic'
+import { TrafficView } from '../world/environment/traffic'
+import { TrafficContacts } from './physics/TrafficContacts'
 import { Flocks } from '../world/environment/flocks'
 import { VillageLife } from '../world/environment/people'
 import { stops, nearbyStop, type StopId } from '../gameplay/activities/stops'
@@ -28,6 +33,10 @@ export class Simulation {
   private occlusion = createContactShadow()
   private sign = createWaypoint()
   private career = new Career()
+  private chatter = new Chatter()
+  private traffic = new Traffic()
+  private trafficView: TrafficView
+  private contacts?: TrafficContacts
   private flocks: Flocks
   private residents: VillageLife
   private viewport: Viewport
@@ -55,9 +64,10 @@ export class Simulation {
   private benchmarkMaxMemory = 0
   private benchmarkStartDistance = 0
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private speech: HTMLElement) {
     this.viewport = new Viewport(canvas)
     this.residents = new VillageLife(this.viewport.scene)
+    this.trafficView = new TrafficView(this.viewport.scene, this.traffic.fleet.length)
     this.flocks = new Flocks(this.viewport.scene)
     this.viewport.scene.add(this.sign, this.occlusion.shadow)
     this.controls = new Controls(canvas, {
@@ -85,6 +95,7 @@ export class Simulation {
       const preset = useGame.getState().vehiclePreset
       this.physics = await TestWorld.create(this.viewport.scene, undefined, preset)
       if (this.closed) return
+      this.contacts = new TrafficContacts(this.physics.world)
       await this.physics.waitForSpawnTile()
       if (this.closed) return
       this.rover = await loadTestRover()
@@ -160,7 +171,10 @@ export class Simulation {
 
   private step() {
     const free = useGame.getState().camera === 'Free'
-    this.physics?.setFreeCamera(free)
+    const p = this.physics!
+    p.setFreeCamera(free)
+    this.traffic.step(FIXED_STEP, p.position, this.rig.camera.position)
+    this.contacts?.update(this.traffic.fleet, p.position, FIXED_STEP)
     if (free) {
       this.physics?.step(undefined)
       return
@@ -253,10 +267,14 @@ export class Simulation {
     p.updateExploration(this.rig.camera.position, dt, warmReflection)
     this.flocks.update(dt, this.rig.camera.position)
     this.residents.update(dt, this.rig.camera.position, interp.position)
+    this.trafficView.update(this.traffic.fleet, this.rig.camera.position, alpha, this.rig.camera)
     this.viewport.draw(
       this.rig.camera,
       s.camera === 'Free' ? this.rig.camera.position : interp.position,
     )
+    const speaking = this.chatter.update(dt,this.residents.speakers,this.rig.camera,
+      interp.position,p.speed,s.camera === 'Free')
+    displaySpeech(this.speech,this.chatter,speaking)
   }
 
   private sample() {
@@ -356,6 +374,7 @@ export class Simulation {
   }
 
   private refresh(snap: boolean) {
+    if (snap) this.contacts?.clear()
     this.render(1 / 60, 1, snap)
     this.sample()
   }

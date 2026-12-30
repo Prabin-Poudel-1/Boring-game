@@ -79,7 +79,7 @@ Simulation teardown cancels frames, removes input/listener subscriptions, termin
 
 ## Extension points and constraints
 
-Region graph data, tile data, physics ownership and presentation are separate so future chunks can be streamed without rewriting UI. A future multiplayer input adapter can feed a tick-indexed command boundary, but the current client remains authoritative and has no networking, replication or reconciliation. Geographic imports, terrain streaming beyond this bounded region, traffic and dynamic weather remain later phases.
+Region graph data, tile data, physics ownership and presentation are separate so future chunks can be streamed without rewriting UI. A future multiplayer input adapter can feed a tick-indexed command boundary, but the current client remains authoritative and has no networking, replication or reconciliation. Geographic imports, terrain streaming beyond this bounded region and dynamic weather remain later phases.
 
 ## Trail stops
 
@@ -97,3 +97,14 @@ The mobile profile keeps the 3 × 3 inner terrain grid. It uses a 1024² shadow 
 ## Village life
 
 `gameplay/characters/residents.ts` samples shoulder paths at one-metre intervals, checking road clearance, stalls, houses, bridge spans and changes in grade. Nine hosts share stop identifiers with the activity panel. Walkers, hosts and neighbors have deterministic poses derived from elapsed simulation time, with procedural steps, greetings and short turns. The renderer prioritizes nearby residents and fits up to ten people in a shared 240-instance mesh. Circling birds share a single dynamic vertex buffer. Both systems freeze while paused and are disposed with the viewport. These characters have no rigid bodies or persistent schedules. The hosts provide authored tips through the activity panels.
+
+
+## Road traffic and speech
+
+Five closed lanes cover the six roads. Lane samples use the same elevation and tangent data as the road ribbons. Short cubic links join legs. Traffic follows the left lane and takes turns at shared crossings. Decisions run at 10 Hz. Only vehicles within 310 metres of the camera or 60 metres of the rover get full fixed-step movement. Nearby motion interpolates between ticks.
+
+The mobile profile draws at most ten vehicles within 180 metres, with one instanced batch per type and a shared batch of contact shadows. Desktop allows eighteen within 260 metres. The renderer excludes distant vehicles outside the camera frustum. A pool of eight kinematic Rapier boxes handles player contact inside 22 metres, with a 26-metre release radius. Traffic reacts by changing its target speed. It does not simulate crash deformation or receive collision impulses from the player. Repositioning the rover clears the contact assignments. Newly overlapping boxes stay disabled until clear.
+
+Each visible resident provides a reusable head position. One speech bubble follows a nearby speaker for up to 3.15 seconds. Speed above 9 m/s selects the warning. A cooldown prevents the same person from speaking repeatedly. Traffic and conversation state are transient. The game pauses them along with driving.
+
+On touch screens the frame monitor recognizes a steady 30 Hz cadence so a browser frame cap alone does not force resolution to its minimum. Missing frames can still lower the adaptive pixel ratio.
