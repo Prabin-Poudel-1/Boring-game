@@ -285,14 +285,10 @@ export class TestWorld {
   }
 
   step(input: DriveInput = IDLE) {
-    if (this.freeCamera) {
-      this.features.update(FIXED_STEP)
-      return
-    }
+    if (this.freeCamera) return
     this.vehicle.step(this.mapInput(input), FIXED_STEP)
     this.syncFromVehicle()
     this.stream.update(this.position.x, this.position.z)
-    this.features.update(FIXED_STEP)
   }
 
   private surfacePitch(x: number, z: number, heading: number) {
@@ -319,9 +315,9 @@ export class TestWorld {
     return Math.atan2(b - a, 2.8)
   }
 
-  updateExploration(x: number, z: number, dt: number) {
-    this.stream.update(x, z)
-    this.features.update(dt)
+  updateExploration(eye: Vector3, dt: number, warmReflection = false) {
+    if (this.freeCamera) this.stream.update(eye.x, eye.z)
+    this.features.update(dt, eye, warmReflection)
   }
 
   cameraDistance(start: Vector3, direction: Vector3, distance: number) {

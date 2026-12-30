@@ -82,6 +82,16 @@ export class Simulation {
       this.viewport.scene.add(this.rover.root)
       this.dust = new DustParticles(this.viewport.scene)
       if (this.closed) return
+      // Prepare the initial camera, shadow casters and materials while the
+      // loading screen is still up. Never charge shader startup to driving.
+      this.refresh(true)
+      await this.viewport.finishLoadingFrame()
+      if (this.closed) return
+      // Prime the river pass after terrain has arrived so its mirrored
+      // materials are compiled before the first bridge crossing.
+      this.render(0, 1, true, true)
+      await this.viewport.finishLoadingFrame()
+      if (this.closed) return
       useGame.setState({
         backend,
         ready: true,
@@ -89,7 +99,6 @@ export class Simulation {
         driveMode: this.physics.driveMode,
         vehiclePreset: this.physics.presetId,
       })
-      this.refresh(true)
       this.unsubscribe = useGame.subscribe((s, p) => {
         if (s.panel !== p.panel || s.restoring !== p.restoring) {
           this.syncLoop()
@@ -216,7 +225,7 @@ export class Simulation {
     }
   }
 
-  private render(dt: number, alpha: number, snap: boolean) {
+  private render(dt: number, alpha: number, snap: boolean, warmReflection = false) {
     const p = this.physics!,
       s = useGame.getState()
     const interp = interpolateVehiclePose(p.vehicle, alpha, this.position, this.quaternion)
@@ -231,14 +240,10 @@ export class Simulation {
     const guided = s.guide && stops.find(stop => stop.id === s.guide)
     placeWaypoint(this.sign, this.career.waypoint ?? (guided ? guided.position : undefined), this.rig.camera.position)
     this.viewport.resolution(this.monitor.pixelRatio(s.quality))
+    p.updateExploration(this.rig.camera.position, dt, warmReflection)
     this.viewport.draw(
       this.rig.camera,
       s.camera === 'Free' ? this.rig.camera.position : interp.position,
-    )
-    p.updateExploration(
-      s.camera === 'Free' ? this.rig.camera.position.x : p.position.x,
-      s.camera === 'Free' ? this.rig.camera.position.z : p.position.z,
-      dt,
     )
   }
 

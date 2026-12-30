@@ -69,6 +69,7 @@ function foothills(layer: number) {
   geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
   geometry.setIndex(indices)
+  geometry.computeVertexNormals()
   const mesh = new Mesh(geometry, new MeshBasicMaterial({
     vertexColors: true, fog: false, toneMapped: false, side: DoubleSide,
   }))

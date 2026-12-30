@@ -1,3 +1,4 @@
+import { lampBloom } from './lampBloom'
 import { Mesh, MeshStandardMaterial, SpotLight, type Group, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import {
@@ -71,6 +72,7 @@ export async function loadTestRover(): Promise<RoverVisual> {
   const reverseMats = collectMaterialList(reverseNodes)
   const headMats = collectMaterialList(headNodes)
 
+  const bloom = lampBloom([...brakeNodes, ...reverseNodes, ...headNodes])
   const headBeams: SpotLight[] = []
   for (const side of [-1, 1]) {
     const beam = new SpotLight(0xfff1cf, 0, 75, 0.42, 0.55, 1.35)
@@ -113,9 +115,11 @@ export async function loadTestRover(): Promise<RoverVisual> {
       mat.emissive.setHex(reversing ? 0xfff8e2 : 0x000000)
       mat.emissiveIntensity = reversing ? 1.8 : 0
     }
+    bloom.update()
   }
 
   function dispose() {
+    bloom.dispose()
     for (const beam of headBeams) beam.dispose()
   }
 

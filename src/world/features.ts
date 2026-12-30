@@ -1,8 +1,9 @@
+import { createRiver } from './environment/river'
 import { addStalls } from './environment/stalls'
 import * as THREE from 'three'
 import { timberDetails } from './environment/timber'
 import { addRoadside } from './environment/roadside'
-import { surfaceTexture } from './surfaces'
+import { surfaceMaps } from './surfaces'
 import {
   buildings,
   bridges,
@@ -118,7 +119,7 @@ function buildingTransform(building: Building, yOffset: number, scale: THREE.Vec
 }
 function createSettlementMeshes(scene: THREE.Scene) {
   const colliders: WorldCollider[] = []
-  const plaster = surfaceTexture('plaster'), slate = surfaceTexture('slate')
+  const plaster = surfaceMaps('plaster'), slate = surfaceMaps('slate')
   const wallGeometry = new THREE.BoxGeometry(1, 1, 1),
     roofGeometry = gableRoof()
   for (const town of settlements) {
@@ -148,11 +149,11 @@ function createSettlementMeshes(scene: THREE.Scene) {
     const wallMaterial = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       roughness: 0.92,
-      map: plaster,
+      ...plaster,
     })
     const roofMaterial = new THREE.MeshStandardMaterial({
       color: palette.roof,
-      map: slate,
+      ...slate,
       roughness: 0.96,
       flatShading: true,
     })
@@ -222,11 +223,11 @@ function createSettlementMeshes(scene: THREE.Scene) {
   return colliders
 }
 function createRoads(scene: THREE.Scene) {
-  const track = surfaceTexture('track')
+  const track = surfaceMaps('track')
   const materials = {
-    asphalt: new THREE.MeshStandardMaterial({ map: surfaceTexture('asphalt'), roughness: 0.89 }),
-    gravel: new THREE.MeshStandardMaterial({ map: track, color: '#c7b799', roughness: 1 }),
-    dirt: new THREE.MeshStandardMaterial({ map: track, color: '#ab8863', roughness: 1 }),
+    asphalt: new THREE.MeshStandardMaterial({ ...surfaceMaps('asphalt'), roughness: 1 }),
+    gravel: new THREE.MeshStandardMaterial({ ...track, color: '#c7b799', roughness: 1 }),
+    dirt: new THREE.MeshStandardMaterial({ ...track, color: '#ab8863', roughness: 1 }),
     bridge: new THREE.MeshStandardMaterial({ color: '#655e4e', roughness: 0.92 }),
   }
   const colliders: WorldCollider[] = []
@@ -355,18 +356,11 @@ function createRoads(scene: THREE.Scene) {
   return colliders
 }
 function createWater(scene: THREE.Scene) {
-  const positions: number[] = [],
-    uvs: number[] = [],
-    indices: number[] = [],
-    colors: number[] = []
+  const positions: number[] = [], uvs: number[] = [], indices: number[] = []
   for (let i = 0; i <= 1024; i++) {
-    const z = -2048 + i * 4,
-      r = riverAt(z),
-      half = r.halfWidth
-    positions.push(r.x - half, r.y, z, r.x + half, r.y, z)
+    const z = -2048 + i * 4, r = riverAt(z)
+    positions.push(r.x - r.halfWidth, r.y, z, r.x + r.halfWidth, r.y, z)
     uvs.push(0, z / 20, 1, z / 20)
-    const shade = 0.74 + 0.13 * Math.sin(z * 0.031)
-    colors.push(0.4 * shade, 0.65 * shade, 0.61 * shade, 0.48 * shade, 0.68 * shade, 0.64 * shade)
     if (i < 1024) {
       const k = i * 2
       indices.push(k, k + 2, k + 1, k + 2, k + 3, k + 1)
@@ -375,42 +369,8 @@ function createWater(scene: THREE.Scene) {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   g.setIndex(indices)
   g.computeVertexNormals()
-  const tex = document.createElement('canvas')
-  tex.width = 64
-  tex.height = 64
-  const ctx = tex.getContext('2d')!
-  ctx.fillStyle = '#d5e3df'
-  ctx.fillRect(0, 0, 64, 64)
-  for (let i = 0; i < 18; i++) {
-    const n = ((i * 37) % 19) / 100
-    ctx.strokeStyle = `rgba(66,98,95,${0.04 + n})`
-    ctx.lineWidth = 1 + ((i * 7) % 3)
-    ctx.beginPath()
-    const y = i * 4
-    ctx.moveTo(0, y)
-    ctx.bezierCurveTo(14, y - 4, 32, y + 5, 64, y)
-    ctx.stroke()
-  }
-  const map = new THREE.CanvasTexture(tex)
-  map.wrapS = map.wrapT = THREE.RepeatWrapping
-  map.colorSpace = THREE.SRGBColorSpace
-  map.repeat.set(3, 2.35)
-  const material = new THREE.MeshStandardMaterial({
-    color: '#8fc5bf',
-    vertexColors: true,
-    map,
-    roughness: 0.3,
-    metalness: 0.13,
-    transparent: true,
-    opacity: 0.91,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  })
-  const water = mesh(scene, g, material, false)
-  water.renderOrder = 2
   for (const landmark of landmarks) {
     const pole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.075, 0.11, 6, 7),
@@ -426,16 +386,7 @@ function createWater(scene: THREE.Scene) {
     marker.position.set(landmark.x, landmark.y + 6.4, landmark.z)
     scene.add(marker)
   }
-  return {
-    update(dt: number) {
-      map.offset.y -= dt * 0.12
-    },
-    dispose() {
-      map.dispose()
-      material.dispose()
-      g.dispose()
-    },
-  }
+  return createRiver(scene, g)
 }
 function createTerraces(scene: THREE.Scene) {
   const geometry = new THREE.BufferGeometry(),
@@ -483,5 +434,5 @@ export function createWorldFeatures(scene: THREE.Scene) {
   createTerraces(scene)
   const water = createWater(scene)
   // Landmark visibility and labels are intentionally contained to the one authored region.
-  return { colliders, update: (dt: number) => water.update(dt), dispose: water.dispose }
+  return { colliders, update: water.update, dispose: water.dispose }
 }

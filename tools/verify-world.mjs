@@ -146,6 +146,27 @@ try {
     assert.ok(tile.colors.every((value, i) => i % 4 !== 3 || value === 255), 'solid terrain')
     assert.equal(color.getX(0), tile.colors[0] / 255)
     assert.equal(color.getW(0), 1)
+    const { normalMap, aoMap, roughnessMap, map } = ground.material
+    assert.ok(normalMap && aoMap && aoMap === roughnessMap, 'packed surface data')
+    assert.notEqual(map.colorSpace, normalMap.colorSpace)
+    assert.equal(aoMap.colorSpace, normalMap.colorSpace)
+    const masks = aoMap.image.data
+    assert.ok(masks.some((v, i) => i % 4 === 0 && v < 248), 'ambient cavities')
+    assert.ok(masks.some((v, i) => i % 4 === 1 && v !== masks[1]), 'varying roughness')
+    let drawn = 0
+    for (const plant of visual.group.children) {
+      if (plant === ground) continue
+      const g = plant.geometry
+      assert.ok(g.isInstancedBufferGeometry, 'streamed plants use a shared shader layout')
+      assert.ok(g.boundingSphere.radius > 0)
+      drawn += g.instanceCount
+      for (const name of ['plantOrigin', 'plantRotation', 'plantScale', 'plantTint']) {
+        const attribute = g.getAttribute(name)
+        assert.equal(attribute.count, g.instanceCount)
+        assert.ok(attribute.array.every(Number.isFinite))
+      }
+    }
+    assert.equal(drawn, tile.vegetationCount, 'every plant is rendered')
     visual.dispose()
     const instances = Object.values(tile.vegetation)
     assert.ok(instances.every((array) => array.length % 6 === 0), 'instance data uses six values per object')

@@ -1,6 +1,8 @@
+import { MeshSSSNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
+import { attribute, materialColor, positionGeometry, uniform, vec3 } from 'three/tsl'
 import * as THREE from 'three'
 import { fir } from '../vegetation/fir'
-import { surfaceTexture } from '../surfaces'
+import { surfaceMaps } from '../surfaces'
 import type { TileData, Species } from './types'
 
 // Share the trunk and whorls in one geometry per LOD to retain instancing.
@@ -59,20 +61,89 @@ const shrub = new THREE.IcosahedronGeometry(1, 1)
 const grass = grassClump()
 const rock = new THREE.IcosahedronGeometry(1, 0)
 const geometries: Record<Species, THREE.BufferGeometry> = { pine, shrub, grass, rock }
-const materials: Record<Species, THREE.MeshStandardMaterial> = {
-  pine: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98, flatShading: true, side: THREE.DoubleSide }),
-  shrub: new THREE.MeshStandardMaterial({ color: '#859260', roughness: 1, flatShading: true }),
-  grass: new THREE.MeshStandardMaterial({
+function foliage(options: THREE.MeshStandardMaterialParameters) {
+  const leaf = new MeshSSSNodeMaterial(options)
+  leaf.thicknessColorNode = vec3(0.09, 0.14, 0.035)
+  leaf.thicknessScaleNode = uniform(1.55)
+  leaf.thicknessAmbientNode = uniform(0.015)
+  return leaf
+}
+const materials: Record<Species, MeshStandardNodeMaterial> = {
+  pine: foliage({ vertexColors: true, roughness: 0.98, flatShading: true, side: THREE.DoubleSide }),
+  shrub: foliage({ color: '#859260', roughness: 1, flatShading: true }),
+  grass: foliage({
     color: '#b7b675',
     vertexColors: true,
     roughness: 1,
     flatShading: true,
     side: THREE.DoubleSide,
   }),
-  rock: new THREE.MeshStandardMaterial({ color: '#98968b', roughness: 0.98, flatShading: true }),
+  rock: new MeshStandardNodeMaterial({ color: '#98968b', roughness: 0.98, flatShading: true }),
 }
-const stride = 6,
-  batchMax = 240
+// Instance attributes are a stable shader interface. In contrast to a per-mesh
+// uniform array, the shader is independent of tree count and mesh identity.
+const origin = attribute('plantOrigin', 'vec3')
+const size = attribute('plantScale', 'vec3')
+const rotation = attribute('plantRotation', 'vec2')
+const local = positionGeometry.mul(size)
+const world = vec3(
+  local.x.mul(rotation.x).add(local.z.mul(rotation.y)), local.y,
+  local.z.mul(rotation.x).sub(local.x.mul(rotation.y)),
+).add(origin)
+for (const material of Object.values(materials)) {
+  material.positionNode = world
+  material.colorNode = materialColor.rgb.mul(attribute('plantTint', 'vec3'))
+}
+
+const stride = 6
+function plantBatch(species: Species, data: TileData) {
+  const values = data.vegetation[species], count = values.length / stride
+  const shape = species === 'pine' && data.lod > 0 ? distantPine : geometries[species]
+  const batch = new THREE.InstancedBufferGeometry()
+  batch.instanceCount = count
+  // Independent attribute handles prevent unloading a tile from invalidating
+  // another tile's GPU buffers. The immutable CPU arrays remain shared.
+  let bytes = 0
+  for (const [name, source] of Object.entries(shape.attributes)) {
+    batch.setAttribute(name, new THREE.BufferAttribute(source.array, source.itemSize))
+    bytes += source.array.byteLength
+  }
+  if (shape.index) {
+    batch.setIndex(new THREE.BufferAttribute(shape.index.array, 1))
+    bytes += shape.index.array.byteLength
+  }
+  const offsets = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3)
+  const scales = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3)
+  const angles = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2)
+  const tints = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3)
+  const low = species === 'rock' || species === 'shrub'
+  const sx = species === 'rock' ? 0.65 : species === 'grass' ? 0.94 : 0.55
+  const sz = species === 'rock' ? 0.60 : sx
+  const bounds = new THREE.Box3(), center = new THREE.Vector3()
+  let radius = 0
+  for (let i = 0; i < count; i++) {
+    const at = i * stride, scale = values[at + 3], yaw = values[at + 4], t = values[at + 5]
+    center.set(values[at], values[at + 1] + scale * (low ? 0.13 : 0.5), values[at + 2])
+    bounds.expandByPoint(center)
+    radius = Math.max(radius, scale)
+    offsets.setXYZ(i, center.x, center.y, center.z)
+    scales.setXYZ(i, scale * sx, scale * (low ? 0.46 : 1), scale * sz)
+    angles.setXY(i, Math.cos(yaw), Math.sin(yaw))
+    if (species === 'pine') tints.setXYZ(i, t * 0.75, t * 0.91, t * 0.79)
+    else tints.setXYZ(i, t, t, t)
+  }
+  batch.setAttribute('plantOrigin', offsets)
+  batch.setAttribute('plantScale', scales)
+  batch.setAttribute('plantRotation', angles)
+  batch.setAttribute('plantTint', tints)
+  batch.boundingBox = bounds.expandByScalar(radius * 2)
+  batch.boundingSphere = batch.boundingBox.getBoundingSphere(new THREE.Sphere())
+  const mesh = new THREE.Mesh(batch, materials[species])
+  mesh.castShadow = species === 'pine' || species === 'rock'
+  mesh.receiveShadow = true
+  return { mesh, bytes: bytes + count * 11 * 4 }
+}
+
 export function makeTileVisual(data: TileData) {
   const group = new THREE.Group()
   group.name = `Himalaya tile ${data.ix},${data.iz} LOD ${data.lod}`
@@ -88,38 +159,10 @@ export function makeTileVisual(data: TileData) {
   group.add(surface)
   let gpuBytes = data.byteLength
   for (const species of Object.keys(geometries) as Species[]) {
-    const values = data.vegetation[species],
-      count = values.length / stride
-    for (let offset = 0; offset < count; offset += batchMax) {
-      const n = Math.min(batchMax, count - offset)
-      const shape = species === 'pine' && data.lod > 0 ? distantPine : geometries[species]
-      const mesh = new THREE.InstancedMesh(shape, materials[species], n)
-      const transform = new THREE.Object3D(),
-        shade = new THREE.Color()
-      for (let i = 0; i < n; i++) {
-        const at = (offset + i) * stride,
-          x = values[at], y = values[at + 1], z = values[at + 2],
-          size = values[at + 3], yaw = values[at + 4], tint = values[at + 5]
-        const low = species === 'rock' || species === 'shrub'
-        transform.position.set(x, y + size * (low ? 0.13 : 0.5), z)
-        transform.rotation.set(0, yaw, 0)
-        transform.scale.set(
-          size * (species === 'rock' ? 0.65 : species === 'grass' ? 0.94 : 0.55),
-          low ? size * 0.46 : size,
-          size * (species === 'rock' ? 0.6 : species === 'grass' ? 0.94 : 0.55),
-        )
-        transform.updateMatrix()
-        mesh.setMatrixAt(i, transform.matrix)
-        shade.setScalar(tint)
-        if (species === 'pine') shade.setRGB(tint * 0.75, tint * 0.91, tint * 0.79)
-        mesh.setColorAt(i, shade)
-      }
-      mesh.computeBoundingSphere()
-      mesh.castShadow = species === 'pine' || species === 'rock'
-      mesh.receiveShadow = true
-      group.add(mesh)
-      gpuBytes += n * 64 + (mesh.instanceColor?.array.byteLength ?? 0)
-    }
+    if (!data.vegetation[species].length) continue
+    const { mesh, bytes } = plantBatch(species, data)
+    group.add(mesh)
+    gpuBytes += bytes
   }
   return {
     group,
@@ -127,21 +170,21 @@ export function makeTileVisual(data: TileData) {
     vegetationCount: data.vegetationCount,
     byteLength: data.byteLength,
     dispose() {
-      geometry.dispose()
-      for (const child of [...group.children])
-        if (child instanceof THREE.InstancedMesh) child.dispose()
+      for (const child of group.children) if (child instanceof THREE.Mesh) child.geometry.dispose()
       group.clear()
     },
   }
 }
 const tileMaterial = new THREE.MeshStandardMaterial({
-  map: surfaceTexture('meadow'), vertexColors: true, roughness: 0.97,
+  ...surfaceMaps('meadow'), vertexColors: true, roughness: 0.97,
   color: new THREE.Color(1.24, 1.29, 1.27),
 })
 export function disposeTileAssets() {
   for (const geometry of Object.values(geometries)) geometry.dispose()
   for (const material of Object.values(materials)) material.dispose()
   distantPine.dispose()
+  tileMaterial.normalMap?.dispose()
+  tileMaterial.aoMap?.dispose()
   tileMaterial.map?.dispose()
   tileMaterial.dispose()
 }

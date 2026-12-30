@@ -78,3 +78,20 @@ npm run preview
 For a 60-second automatic driving benchmark, open the production app with `?benchmark=1`. Regenerate the articulated GLB with `node tools/build-trail-scout.mjs`. Bundled Barlow fonts are under the SIL Open Font License in `public/fonts/`.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [PHASE_1_REPORT.md](PHASE_1_REPORT.md), [PHASE_2_REPORT.md](PHASE_2_REPORT.md), [PHASE_3_REPORT.md](PHASE_3_REPORT.md), and [ROADMAP.md](ROADMAP.md).
+
+## Browser performance check
+
+The graphics update keeps the existing Adaptive resolution range, terrain detail, vegetation counts and vehicle physics. The renderer prepares the normal and reflection passes before accepting driving input. See [surface and lighting costs](ARCHITECTURE.md#surface-and-lighting-costs) for the approximations used.
+
+One local production run per build, with headless Chrome using WebGPU on an Apple M2 Pro with 16 GB RAM, a 1440 × 900 viewport, device pixel ratio 2 and Adaptive quality, gave these results on the 60-second automatic route.
+
+| Measurement | Before (a106171) | Graphics update |
+| --- | ---: | ---: |
+| Average FPS | 57.7 | 60.0 |
+| 95th percentile frame time | 16.8 ms | 16.7 ms |
+| Worst frame | 833.4 ms | 16.8 ms |
+| Frames over 50 ms | 11 | 0 |
+| Peak draw calls including reflection | 244 | 381 |
+| Approximate time to live HUD | 2.29 s | 3.29 s |
+
+Both runs crossed nine tiles and reached the same maximum render width of 2520 pixels. FPS counts browser animation frames. Startup includes local loading and GPU preparation. Results vary with hardware, resolution, browser, caches and route. WebGL 2 received a separate visual check.

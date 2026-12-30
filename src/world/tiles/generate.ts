@@ -59,9 +59,12 @@ function buildTerrain(ix: number, iz: number, lod: TileLod) {
       nz = (-dz / 4) * inverse
     positions.push(x, y, z)
     normals.push(nx, ny, nz)
-    uvs.push(x * 0.04, z * 0.04)
     const river = riverAt(z),
       waterEdge = Math.abs(x - river.x) - river.halfWidth
+    // Give steep banks texture space along their height. This is a world-space
+    // shear, so adjacent tiles and all three detail levels agree at their edges.
+    const bank = Math.sign(x - river.x) * (1 - ramp(16, 96, waterEdge))
+    uvs.push((x + bank * (y - river.y) * 0.82) * 0.04, z * 0.04)
     // Normalized bytes must occupy a full unorm8x4 vertex in WebGPU.
     colors.push(...groundColor(x, y, z, ny, nx, waterEdge, DEFAULT_SEED), 255)
     const id = positions.length / 3 - 1

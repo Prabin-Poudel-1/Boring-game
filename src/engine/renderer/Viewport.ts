@@ -2,7 +2,6 @@ import {
   ACESFilmicToneMapping,
   Color,
   DirectionalLight,
-  FogExp2,
   HemisphereLight,
   InstancedMesh,
   Line,
@@ -16,6 +15,7 @@ import {
 } from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { createRanges } from './ranges'
+import { valleyMist } from './atmosphere'
 import { createSky } from './sky'
 
 export class Viewport {
@@ -42,7 +42,7 @@ export class Viewport {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFSoftShadowMap
     this.scene.background = new Color(0xbac8c9)
-    this.scene.fog = new FogExp2(0xc5d2d5, 0.00142)
+    this.scene.fogNode = valleyMist()
     this.scene.add(
       this.sky,
       this.ranges,
@@ -61,6 +61,7 @@ export class Viewport {
       far: 270,
     })
     this.light.shadow.camera.updateProjectionMatrix()
+    this.light.shadow.radius = 1.35
     this.light.shadow.normalBias = 0.05
     this.light.shadow.bias = -0.0003
     const resize = () => {
@@ -76,6 +77,14 @@ export class Viewport {
     resize()
     return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2'
   }
+  // Synchronize only behind the loading screen. In play the CPU and GPU
+  // must be free to work ahead of one another.
+  async finishLoadingFrame() {
+    const backend = this.renderer.backend as { device?: GPUDevice }
+    await backend.device?.queue.onSubmittedWorkDone()
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  }
+
   resolution(ratio: number) {
     if (ratio !== this.ratio) {
       this.ratio = ratio

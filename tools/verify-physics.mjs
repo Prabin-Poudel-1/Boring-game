@@ -20,8 +20,21 @@ try {
   let maximumActiveTiles = sim.stream.activeCount
   const recordTileCount = () => {
     maximumActiveTiles = Math.max(maximumActiveTiles, sim.stream.activeCount)
-    assert.ok(maximumActiveTiles <= 97, 'tile transitions must stay within the 81+16 tile budget')
+    assert.ok(maximumActiveTiles <= 81, 'tile transitions must stay within the 81 tile budget')
   }
+  // Cross the region in Free camera. Worker completions must keep loading the
+  // camera's neighborhood even when the vehicle is far outside the active grid.
+  const eye = new THREE.Vector3(-1450, 245, -1200)
+  assert.equal(sim.stream.hasTileAt(eye.x, eye.z), false)
+  sim.setFreeCamera(true)
+  sim.updateExploration(eye, 1 / 60)
+  await sim.waitForTileAt(eye.x, eye.z)
+  await new Promise(resolve => setTimeout(resolve, 50))
+  assert.ok(sim.stream.hasTileAt(eye.x, eye.z))
+  assert.equal(sim.stream.hasTileAt(spawn.x, spawn.z), false)
+  sim.setFreeCamera(false)
+  await sim.waitForSpawnTile()
+  assert.ok(sim.stream.ready)
   for (const [x, z] of [
     [spawn.x, spawn.z],
     [48, -120],
