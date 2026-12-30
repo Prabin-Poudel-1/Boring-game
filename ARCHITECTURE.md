@@ -108,3 +108,9 @@ The mobile profile draws at most ten vehicles within 180 metres, with one instan
 Each visible resident provides a reusable head position. One speech bubble follows a nearby speaker for up to 3.15 seconds. Speed above 9 m/s selects the warning. A cooldown prevents the same person from speaking repeatedly. Traffic and conversation state are transient. The game pauses them along with driving.
 
 On touch screens the frame monitor recognizes a steady 30 Hz cadence so a browser frame cap alone does not force resolution to its minimum. Missing frames can still lower the adaptive pixel ratio.
+
+## Spoken NPC dialogue
+
+`gameplay/characters/lines.ts` pairs each Romanized caption with a Nepali script. Chatter issues one sequence number per new line. Simulation consumes it once, independently of render frequency. The sound toggle unlocks the existing Web Audio mix and enables the separate browser speech channel. The browser can load voices asynchronously, so the first playable greeting is chosen from the current view once voices are ready.
+
+`ResidentSpeech` prefers a local Nepali voice, then another Nepali voice, then a Hindi voice for Devanagari. If no voice matches, the game keeps the captions. Only fixed game lines are sent to the browser speech engine. System voices can use network services depending on browser and platform. No extra model, recording or API key is bundled. The game cancels speech on mute, pause, hiding, camera detachment, player relocation and teardown.

@@ -1,3 +1,4 @@
+import { ResidentSpeech } from '../systems/audio/ResidentSpeech'
 import { Chatter } from '../gameplay/characters/chatter'
 import { displaySpeech } from '../ui/Speech'
 import { Traffic } from '../gameplay/traffic/Traffic'
@@ -48,6 +49,8 @@ export class Simulation {
   private rig = new CameraRig()
   private monitor = new FrameMonitor()
   private sound = new Soundscape()
+  private voices = new ResidentSpeech()
+  private lastCue = 0
   private position = new Vector3()
   private quaternion = new Quaternion()
   private loop: GameLoop
@@ -90,6 +93,7 @@ export class Simulation {
   async init() {
     this.initializing = true
     try {
+      this.voices.prepare()
       const backend = await this.viewport.init(this.rig.camera)
       if (this.closed) return
       const preset = useGame.getState().vehiclePreset
@@ -125,6 +129,7 @@ export class Simulation {
           this.syncLoop()
           if (s.panel) this.sample()
         }
+        if (s.camera === 'Free' && p.camera !== 'Free') this.voices.stop()
         if (s.quality !== p.quality) this.refresh(false)
         if (s.headlights !== p.headlights) this.rover?.setHeadlights(s.headlights)
         if (s.vehiclePreset !== p.vehiclePreset) this.setVehiclePreset(s.vehiclePreset)
@@ -146,6 +151,7 @@ export class Simulation {
     this.monitor.reset()
     if (useGame.getState().panel || useGame.getState().restoring || document.hidden) {
       this.loop.stop()
+      this.voices.stop()
       this.sound.update(0, false)
     } else {
       this.loop.start()
@@ -272,9 +278,15 @@ export class Simulation {
       this.rig.camera,
       s.camera === 'Free' ? this.rig.camera.position : interp.position,
     )
-    const speaking = this.chatter.update(dt,this.residents.speakers,this.rig.camera,
-      interp.position,p.speed,s.camera === 'Free')
-    displaySpeech(this.speech,this.chatter,speaking)
+    if (!s.ready || s.panel || s.restoring || document.hidden) return
+    const speaking = this.chatter.update(
+      dt, this.residents.speakers, this.rig.camera, interp.position, p.speed, s.camera === 'Free',
+    )
+    displaySpeech(this.speech, this.chatter, speaking)
+    if (speaking && this.chatter.sequence !== this.lastCue) {
+      this.lastCue = this.chatter.sequence
+      if (s.audio) this.voices.play(this.chatter.line)
+    }
   }
 
   private sample() {
@@ -374,7 +386,10 @@ export class Simulation {
   }
 
   private refresh(snap: boolean) {
-    if (snap) this.contacts?.clear()
+    if (snap) {
+      this.contacts?.clear()
+      this.voices.stop()
+    }
     this.render(1 / 60, 1, snap)
     this.sample()
   }
@@ -410,6 +425,14 @@ export class Simulation {
     try {
       if (enabled) await this.sound.enable()
       if (this.closed || request !== this.soundRequest) return
+      if (enabled) {
+        this.voices.enable(
+          voiceStatus => useGame.setState({ voiceStatus }),
+          () => this.chatter.greetOnEnable(),
+        )
+      } else {
+        this.voices.dispose()
+      }
       useGame.setState({ audio: enabled })
       const vTel = this.physics?.vehicleTelemetry()
       this.sound.update(
@@ -485,6 +508,7 @@ export class Simulation {
     document.removeEventListener('visibilitychange', this.syncLoop)
     this.loop.stop()
     this.controls.dispose()
+    this.voices.dispose()
     this.sound.dispose()
     if (!this.initializing) this.releaseScene()
     useGame.setState({ ready: false })

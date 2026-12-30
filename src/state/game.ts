@@ -28,6 +28,7 @@ export const useGame = create(() => ({
   diagnostics: false,
   quality: 'Adaptive' as Quality,
   audio: false,
+  voiceStatus: '',
   headlights: false,
   driveMode: '4WD' as DriveMode,
   vehiclePreset: 'utility' as VehiclePresetId,

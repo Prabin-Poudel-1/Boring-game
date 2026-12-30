@@ -12,6 +12,7 @@ export const gestures = [
   ['Hold P', 'Handbrake'],
   ['Drag landscape', 'Look around'],
   ['Pinch', 'Zoom'],
+  ['Speaker icon', 'Nepali voices and audio'],
   ['Camera icon', 'Switch camera'],
   ['Circular arrow', 'Right rover'],
   ['Tap job title', 'Jobs and service'],
@@ -28,6 +29,7 @@ function Arrow({ angle }: { angle: number }) {
 }
 
 export function TouchControls({ engine }: { engine: Simulation }) {
+  const audio = useGame(s => s.audio)
   const camera = useGame(s => s.camera)
   const restoring = useGame(s => s.restoring)
   const free = camera === 'Free'
@@ -54,6 +56,10 @@ export function TouchControls({ engine }: { engine: Simulation }) {
       <button aria-label="Recover vehicle" onClick={() => engine.recoverVehicle()}><Icon name="reset" /></button>
       <button aria-label="Pause" onClick={() => togglePanel('pause')}><Icon name="pause" /></button>
     </div>
+    <button className="touch-sound" aria-label={audio ? 'Mute audio' : 'Enable audio'}
+      aria-pressed={audio} onClick={() => void engine.toggleSound()}>
+      <Icon name={audio ? 'audio' : 'mute'} />
+    </button>
     <button {...bind('steer')} aria-label={free ? 'Strafe' : 'Steer'}>
       <Arrow angle={-90} /><i /><Arrow angle={90} />
     </button>

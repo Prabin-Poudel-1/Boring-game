@@ -63,6 +63,19 @@
 }
 .quick-tools button { background: none; border: none; width: clamp(40px,11vw,46px); box-shadow: none; border-radius: 11px }
 .quick-tools button:last-child { color: var(--gold) }
+.touch-drive .touch-sound {
+  position: absolute;
+  top: var(--top);
+  right: calc(var(--right) + 194px);
+  width: 44px;
+  border-radius: 12px;
+  color: #fff4dc;
+}
+.touch-drive .touch-sound[aria-pressed=true] { color: var(--gold) }
+@media (max-width: 750px) {
+  .touch-drive .touch-sound { right: var(--right); top: calc(var(--top) + 52px) }
+  [data-touch] .diag { top: calc(var(--top) + 52px); right: calc(var(--right) + 50px) }
+}
 .touch-drive [data-pad=steer] {
   position: absolute;
   bottom: var(--base);

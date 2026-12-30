@@ -1,8 +1,7 @@
 import { Vector3, type Camera } from 'three'
 import type { GroundPoint } from '../../world/region'
+import { greetings, warnings, type Line } from './lines'
 
-export const greetings = ['k xa hjr', 'malai tya samma xodinuna', 'kati handsome driver']
-export const slowDown = 'bistarai chala marlas'
 export interface Speaker extends GroundPoint { id: number }
 
 // Keep one speaker for the full line, then let a different local speak.
@@ -12,14 +11,27 @@ export class Chatter {
   private active = -1
   private previous = -1
   private nextGreeting = 0
+  private nextWarning = 0
   private until = 0
   private next = 0.55
   private lastWarning = -Infinity
   private time = 0
   private readonly lastSpoke = new Map<number,number>()
-  text = ''
   left = 0
   top = 0
+  line: Line = greetings[0]
+  sequence = 0
+  get text() { return this.line.caption }
+
+  // A player who unmutes after reading silent captions should hear a
+  // complete greeting from a visible speaker on the next driving frame.
+  greetOnEnable() {
+    this.active = this.previous = -1
+    this.lastSpoke.clear()
+    this.next = this.time
+    this.until = this.lastWarning = -Infinity
+    this.nextGreeting = this.nextWarning = 0
+  }
 
   update(dt:number, speakers: Speaker[], camera: Camera, vehicle: GroundPoint, speed: number, free: boolean) {
     this.time += dt
@@ -53,7 +65,9 @@ export class Chatter {
       return false
     }
     if (this.active === -1) {
-      this.text = warning ? slowDown : greetings[this.nextGreeting++ % greetings.length]
+      this.line = warning ? warnings[this.nextWarning++ % warnings.length] :
+        greetings[this.nextGreeting++ % greetings.length]
+      this.sequence++
       if (warning) this.lastWarning = this.time
       this.active = this.previous = chosen
       this.lastSpoke.set(chosen,this.time)

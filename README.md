@@ -25,7 +25,11 @@ For a local phone test, run `npm run dev -- --host 0.0.0.0` on a trusted network
 
 Keep left. Buses and cargo trucks run between Baglung, Kagbeni and Seti Bend. Cars and motorbikes also travel the Marpha switchbacks, and motorbikes use the viewpoint trail. Brake early behind slower vehicles. Traffic can stop for you, but a moving rover can still hit it.
 
-Nearby residents greet you in Romanized Nepali with on-screen speech bubbles. Pull up near the starting stall for a greeting, or pass a group quickly for a warning. A request for a lift is local chatter and does not start a mission.
+### Hear the villagers
+
+Tap the **speaker** icon on the driving screen to enable sound. You can also use **Pause → Settings → Nepali voices and game audio**. At Baglung Bazaar, wait near the stall to hear “k xa hjr”, “malai tya samma xodinuna” and “kati handsome driver”. Drive past a group above 32.4 km/h for a chance to hear “bistarai chala marlas”. A request for a lift is local chatter and does not start a mission.
+
+Residents have eight short spoken lines in Nepali with Romanized captions. The game uses the browser’s speech engine. It prefers a Nepali voice, then a Hindi voice reading the same Nepali words with different pronunciation. Check Settings for the active voice. If neither voice is available, captions remain visible. Muting, pausing, hiding the page or entering free camera stops speech. Run `npm run verify:speech` to check cue selection, language preferences and cancellation.
 
 Run `npm run verify:traffic` to check lanes, visibility, all four lines, parking clearance, yielding and rover collisions.
 

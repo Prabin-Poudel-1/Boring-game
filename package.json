@@ -9,6 +9,7 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "verify:physics": "node tools/verify-physics.mjs",
+    "verify:speech": "node tools/verify-speech.mjs",
     "verify:traffic": "node tools/verify-traffic.mjs",
     "verify:mobile": "node tools/verify-mobile.mjs",
     "verify:world": "node tools/verify-world.mjs",

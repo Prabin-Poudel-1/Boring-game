@@ -193,10 +193,10 @@ export function Menu({ engine }: { engine: Simulation | null }) {
               </button>
             </div>
             <div className="setting-row">
-              Ambient and engine audio
+              Nepali voices and game audio
               <button
                 role="switch"
-                aria-label="Ambient and engine audio"
+                aria-label="Nepali voices and game audio"
                 aria-checked={s.audio}
                 className={'toggle ' + (s.audio ? 'on' : '')}
                 onClick={() => void engine?.toggleSound()}
@@ -204,6 +204,7 @@ export function Menu({ engine }: { engine: Simulation | null }) {
                 <i />
               </button>
             </div>
+            {s.audio && s.voiceStatus && <p className="desc" role="status">{s.voiceStatus}</p>}
             <button className="main-action" onClick={close}>
               Resume simulation
             </button>
